@@ -104,7 +104,8 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 
 - Bluetooth spike: `sh spike/run.sh` (log: `spike/build/spike.log`)
 - Call audio test: `sh spike/calltest/run.sh` during a phone call (phone on `adb`)
-- Mac: `cd mac && swift build && swift test` (`swift run` to launch)
+- Mac: `cd mac && swift build && swift test`; app bundle: `sh mac/build-app.sh open`
+- UI design (dark only): `docs/design/ui.html`; build native screens to match it
 - Android: `cd android && ./gradlew testDebugUnitTest assembleDebug` (needs `local.properties` with `sdk.dir`)
 
 ## Git

@@ -1,0 +1,183 @@
+<!doctype html>
+<html lang="en">
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width,initial-scale=1">
+<title>Airoid UI design</title>
+<style>
+:root{
+  --ground:#08090a; --surface:#131416; --raised:#1c1e21; --line:#282b2f;
+  --text:#f2f4f5; --muted:#8b9299; --teal:#3be3db; --blue:#14aaff; --red:#ff5d63;
+  --signal:linear-gradient(135deg,var(--teal),var(--blue));
+}
+*{box-sizing:border-box;margin:0}
+body{background:var(--ground);color:var(--text);font:14px/1.45 -apple-system,"SF Pro Text",Roboto,system-ui,sans-serif;padding:48px 32px 80px}
+main{max-width:1120px;margin:auto}
+h1{font-size:28px;font-weight:600;letter-spacing:-.02em}
+h2{font-size:17px;font-weight:600;margin:56px 0 18px}
+p.lead,.muted{color:var(--muted)}
+.row{display:flex;flex-wrap:wrap;gap:28px;align-items:flex-start}
+figure figcaption{color:var(--muted);font-size:12px;margin-top:10px}
+
+/* the waveform: flat = no phone, raised = connected, moving = on a call */
+.wave{display:inline-flex;align-items:center;gap:5px;height:44px}
+.wave i{width:5px;height:5px;border-radius:5px;background:var(--line)}
+.wave.on i,.wave.live i{background:var(--signal);height:14px}
+.wave.on i:nth-child(2),.wave.on i:nth-child(4),.wave.live i:nth-child(2),.wave.live i:nth-child(4){height:28px}
+.wave.on i:nth-child(3),.wave.live i:nth-child(3){height:44px}
+.wave.live i{animation:talk 1s ease-in-out infinite alternate}
+.wave.live i:nth-child(2n){animation-delay:-.45s}
+.wave.live i:nth-child(3){animation-delay:-.7s}
+@keyframes talk{to{transform:scaleY(.45)}}
+@media (prefers-reduced-motion:reduce){.wave.live i{animation:none}}
+
+button{font:inherit;font-weight:600;border:0;border-radius:999px;padding:10px 20px;color:var(--text);background:var(--raised);cursor:pointer}
+button.go{background:var(--signal);color:#031416}
+button.stop{background:var(--red);color:#1c0304}
+button.quiet{background:none;color:var(--muted);font-weight:500}
+button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
+
+.window{width:720px;max-width:100%;background:var(--surface);border:1px solid var(--line);border-radius:14px;overflow:hidden}
+.lights{display:flex;gap:8px;padding:14px 16px}
+.lights b{width:12px;height:12px;border-radius:50%;background:var(--line)}
+.split{display:grid;grid-template-columns:260px 1fr;min-height:400px}
+.side{padding:20px 24px 24px;border-right:1px solid var(--line);display:flex;flex-direction:column;gap:6px}
+.side .name{font-size:20px;font-weight:600;margin-top:18px}
+.side button{margin-top:auto;align-self:flex-start;padding-left:0}
+.pane{padding:4px 24px 24px}
+input{width:100%;font:inherit;font-size:22px;background:var(--raised);color:var(--text);border:1px solid transparent;border-radius:12px;padding:14px 16px;margin-bottom:10px}
+.contact{display:flex;justify-content:space-between;align-items:center;padding:11px 4px;border-bottom:1px solid var(--line)}
+.contact span{display:block;color:var(--muted);font-variant-numeric:tabular-nums}
+.contact button{padding:7px 16px}
+.pairing{display:flex;flex-direction:column;align-items:center;justify-content:center;text-align:center;gap:16px;padding:32px;min-height:400px}
+.qr{width:200px;height:200px;border-radius:14px;border:14px solid #fff;background:repeating-conic-gradient(#000 0 25%,#fff 0 50%) 0 0/24px 24px}
+
+.popup{width:340px;background:var(--surface);border:1px solid var(--line);border-radius:18px;padding:22px;box-shadow:0 24px 60px #000a}
+.popup .who{font-size:24px;font-weight:600;letter-spacing:-.01em;margin-top:14px}
+.popup .num{color:var(--muted);font-variant-numeric:tabular-nums}
+.actions{display:flex;gap:10px;margin-top:20px}
+.actions button{flex:1}
+.menu{width:260px;background:var(--raised);border-radius:12px;padding:6px;border:1px solid var(--line)}
+.menu div{padding:8px 12px;border-radius:7px}
+.menu hr{border:0;border-top:1px solid var(--line);margin:4px 8px}
+.menu div:hover{background:var(--line)}
+
+.phone{width:272px;height:560px;background:var(--surface);border:1px solid var(--line);border-radius:36px;padding:36px 22px 22px;display:flex;flex-direction:column}
+.phone header{display:flex;align-items:center;gap:10px;font-weight:600;font-size:16px}
+.phone header img{width:30px;height:30px}
+.center{margin:auto 0;text-align:center;display:flex;flex-direction:column;align-items:center;gap:10px}
+.center strong{font-size:20px;font-weight:600}
+.phone button{width:100%;padding:14px}
+.step{display:flex;justify-content:space-between;gap:12px;padding:12px 0;border-top:1px solid var(--line);text-align:left;width:100%}
+.done{color:var(--teal)}
+</style>
+
+<main>
+<h1>Airoid</h1>
+<p class="lead">Design for version 1: pairing, calls and dialling. The names and numbers are samples.</p>
+
+<h2>Mac window</h2>
+<div class="row">
+  <figure>
+    <div class="window">
+      <div class="lights"><b></b><b></b><b></b></div>
+      <div class="split">
+        <div class="side">
+          <span class="wave on" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+          <p class="name">realme Narzo 70</p>
+          <p class="muted">Connected</p>
+          <p class="muted">Call audio ready</p>
+          <button class="quiet">Pair a different phone</button>
+        </div>
+        <div class="pane">
+          <input aria-label="Search contacts or type a number" placeholder="Name or number" value="pri">
+          <div class="contact"><div>Priya Sharma<span>+91 98450 12345</span></div><button class="go">Call</button></div>
+          <div class="contact"><div>Prithvi Rao<span>+91 99000 48210</span></div><button>Call</button></div>
+        </div>
+      </div>
+    </div>
+    <figcaption>Connected</figcaption>
+  </figure>
+  <figure>
+    <div class="window" style="width:340px">
+      <div class="lights"><b></b><b></b><b></b></div>
+      <div class="pairing">
+        <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <div class="qr" role="img" aria-label="Pairing QR code"></div>
+        <p>Open Airoid on your phone and scan this code.</p>
+        <p class="muted">Both need to be on the same Wi-Fi.</p>
+      </div>
+    </div>
+    <figcaption>First launch</figcaption>
+  </figure>
+</div>
+
+<h2>Calls on the Mac</h2>
+<div class="row">
+  <figure>
+    <div class="popup">
+      <span class="wave live" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <p class="who">Priya Sharma</p><p class="num">+91 98450 12345</p>
+      <div class="actions"><button class="stop">Decline</button><button class="go">Answer</button></div>
+    </div>
+    <figcaption>Incoming call, top right of the screen</figcaption>
+  </figure>
+  <figure>
+    <div class="popup">
+      <span class="wave live" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+      <p class="who">Priya Sharma</p><p class="num">02:14</p>
+      <div class="actions"><button class="stop">Hang up</button></div>
+    </div>
+    <figcaption>On a call</figcaption>
+  </figure>
+  <figure>
+    <div class="menu">
+      <div class="muted">realme Narzo 70, connected</div>
+      <hr><div>Open Airoid</div><div>Quit</div>
+    </div>
+    <figcaption>Menu bar</figcaption>
+  </figure>
+</div>
+
+<h2>Phone</h2>
+<div class="row">
+  <figure>
+    <div class="phone">
+      <header><img src="icon.png" alt="">Airoid</header>
+      <div class="center">
+        <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <strong>Pair with your Mac</strong>
+        <p class="muted">Open Airoid on the Mac to show its code.</p>
+      </div>
+      <button class="go">Scan code</button>
+    </div>
+    <figcaption>Not paired</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <header><img src="icon.png" alt="">Airoid</header>
+      <div class="center">
+        <span class="wave on" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <strong>Connected</strong>
+        <p class="muted">Amith's MacBook Pro</p>
+      </div>
+      <div class="step"><span>Phone and contacts access</span><span class="done">On</span></div>
+      <div class="step"><span>Wireless debugging, for call audio</span><span class="done">On</span></div>
+      <button class="quiet">Pair a different Mac</button>
+    </div>
+    <figcaption>Connected</figcaption>
+  </figure>
+  <figure>
+    <div class="phone">
+      <header><img src="icon.png" alt="">Airoid</header>
+      <div class="center">
+        <span class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
+        <strong>Looking for your Mac</strong>
+        <p class="muted">Check that it is awake and on this Wi-Fi.</p>
+      </div>
+      <button>Scan a new code</button>
+    </div>
+    <figcaption>Mac not found</figcaption>
+  </figure>
+</div>
+</main>
+</html>
