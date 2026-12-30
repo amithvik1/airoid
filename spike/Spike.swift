@@ -35,7 +35,9 @@ final class Spike: NSObject, ObservableObject, @preconcurrency IOBluetoothHandsF
             log("paired: \(d.name ?? "?") connected=\(d.isConnected()) phoneAudioGateway=\(d.isHandsFreeAudioGateway)")
         }
         // Falls back to device class (2 = phone) in case the hands-free service record is not cached yet.
-        phones = paired.filter { $0.isHandsFreeAudioGateway || $0.deviceClassMajor == 2 }
+        // pairedDevices can list the same phone twice.
+        var seen = Set<String>()
+        phones = paired.filter { ($0.isHandsFreeAudioGateway || $0.deviceClassMajor == 2) && seen.insert($0.addressString).inserted }
         if phones.isEmpty { log("no paired phone found: check Bluetooth permission, then press Reload phones") }
     }
 
