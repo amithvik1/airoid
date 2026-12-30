@@ -8,20 +8,20 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 
 ## Status
 
-Empty Mac and Android skeletons build. **Current task: the audio spike** (below). Do not build app features before it passes or fails.
+Empty Mac and Android skeletons build. The audio spike is done (below); **next: choose the call audio path**. Do not build app features before it passes or fails.
 
-## Audio spike (first, throwaway)
+## Audio spike result: Bluetooth call audio FAILS
 
-Question: can this Mac (Apple M5) act as HFP hands-free unit and get call audio (SCO)
-from the phone (realme Narzo 70 Pro)? Reports say `connectSCO` can fail with
-`kIOReturnUnsupported` on Apple Silicon:
-https://github.com/themmm/geekbridge-phone/issues/9
+Tested on macOS 27.2, Apple M5, realme Narzo 70 Pro. HFP control works (connect, incoming
+call state, answer). `connectSCO` / `transferAudioToComputer` fail with `kIOReturnUnsupported`
+(0xe00002c7), ringing and during an active call. Do not retry SCO on macOS 26+.
 
-Small Swift program: pair, place a call, `IOBluetoothHandsFreeDevice` -> `connectSCO` /
-`transferAudioToComputer`, log every return code, check both directions of voice.
-In the same session, check whether the audio rule below is achievable.
+The voice plane below is therefore **not buildable on macOS 26+**. The replacement is the
+owner's decision and is still open.
 
-If it fails, the agreed product is **not** decided: go back to the owner.
+Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).
+On macOS 26+ it carries call audio over Wi-Fi through adb (`macos/CallLine/CallLine.java`);
+Bluetooth is control only there. Keep attribution if any code is reused.
 
 ## Stack
 
