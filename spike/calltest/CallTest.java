@@ -1,0 +1,138 @@
+// SPDX-License-Identifier: GPL-3.0-or-later
+// Throwaway spike. The audio calls follow AndroMac's CallLine.java,
+// Copyright (C) 2026 Anıl Metin and AndroMac contributors, https://github.com/anilmetin0/AndroMac
+// (GPL-3.0-or-later, additional section 7 terms in its NOTICE). Modified and cut down for Airoid.
+//
+// Runs on the phone as the adb shell user. stdin: 16 kHz 16-bit mono PCM to say to the caller.
+// stdout: the same format, what the caller says, for 10 seconds.
+
+import android.content.AttributionSource;
+import android.content.Context;
+import android.content.ContextWrapper;
+import android.media.AudioAttributes;
+import android.media.AudioDeviceInfo;
+import android.media.AudioFormat;
+import android.media.AudioManager;
+import android.media.AudioRecord;
+import android.media.AudioTrack;
+import android.media.MediaRecorder;
+import android.os.Build;
+import android.os.Looper;
+import java.io.FileDescriptor;
+import java.io.FileOutputStream;
+import java.lang.reflect.Method;
+
+public class CallTest {
+    private static final int RATE = 16000, SECONDS = 10;
+
+    private static class Shell extends ContextWrapper {
+        Shell(Context c) { super(c); }
+        @Override public String getPackageName() { return "com.android.shell"; }
+        @Override public String getOpPackageName() { return "com.android.shell"; }
+        @Override public Context getApplicationContext() { return this; }
+        @Override public AttributionSource getAttributionSource() {
+            return new AttributionSource.Builder(2000).setPackageName("com.android.shell").build();
+        }
+    }
+
+    private static void call(Object on, String name, Class<?> type, Object value) throws Exception {
+        Method method = on.getClass().getDeclaredMethod(name, type);
+        method.setAccessible(true);
+        method.invoke(on, value);
+    }
+
+    private static AudioFormat format(int channel) {
+        return new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(channel).build();
+    }
+
+    private static AudioTrack toCaller(Context context, AudioDeviceInfo line) {
+        for (int way = 0; way < 3; way++) {
+            try {
+                AudioAttributes.Builder about = new AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH);
+                if (way < 2) call(about, "setSystemUsage", int.class, 17); // USAGE_CALL_ASSISTANT
+                else about.setUsage(AudioAttributes.USAGE_MEDIA);
+                AudioTrack.Builder builder = new AudioTrack.Builder().setAudioAttributes(about.build()).setAudioFormat(format(AudioFormat.CHANNEL_OUT_MONO));
+                if (Build.VERSION.SDK_INT >= 34) builder.setContext(context);
+                if (way == 0) call(builder, "setCallRedirectionMode", int.class, 1);
+                AudioTrack track = builder.build();
+                if (way > 0 && (line == null || !track.setPreferredDevice(line))) { track.release(); throw new Exception("no call line"); }
+                track.play();
+                System.err.println("speaking to caller: way " + way + " accepted");
+                return track;
+            } catch (Exception e) {
+                System.err.println("speaking to caller: way " + way + " refused: " + (e.getCause() != null ? e.getCause() : e));
+            }
+        }
+        return null;
+    }
+
+    private static AudioRecord fromCaller(Context context) throws Exception {
+        AudioAttributes.Builder about = new AudioAttributes.Builder();
+        call(about, "setInternalCapturePreset", int.class, MediaRecorder.AudioSource.VOICE_DOWNLINK);
+        AudioRecord.Builder builder = new AudioRecord.Builder().setAudioFormat(format(AudioFormat.CHANNEL_IN_MONO));
+        call(builder, "setContext", Context.class, context);
+        call(builder, "setAudioAttributes", AudioAttributes.class, about.build());
+        return builder.build();
+    }
+
+    public static void main(String[] args) throws Exception {
+        Looper.prepareMainLooper();
+        Class<?> app = Class.forName("android.app.ActivityThread");
+        Context context = new Shell((Context) app.getMethod("getSystemContext").invoke(app.getMethod("systemMain").invoke(null)));
+        AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
+        System.err.println(Build.MANUFACTURER + " " + Build.MODEL + ", Android API " + Build.VERSION.SDK_INT);
+        if (audio.getMode() != AudioManager.MODE_IN_CALL) {
+            System.err.println("no phone call is active (audio mode " + audio.getMode() + ")");
+            System.exit(3);
+        }
+
+        AudioDeviceInfo line = null;
+        for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
+            if (device.getType() == AudioDeviceInfo.TYPE_TELEPHONY) line = device;
+
+        AudioTrack track = toCaller(context, line);
+        AudioRecord record = null;
+        try {
+            record = fromCaller(context);
+            record.startRecording();
+        } catch (Exception e) {
+            System.err.println("hearing caller: refused: " + (e.getCause() != null ? e.getCause() : e));
+        }
+
+        boolean wasMuted = audio.isMicrophoneMute();
+        audio.setMicrophoneMute(true); // so the caller only hears what the Mac sends
+        try {
+            Thread speaking = null;
+            if (track != null) {
+                speaking = new Thread(() -> {
+                    try {
+                        Thread.sleep(2000);
+                        byte[] sound = new byte[640];
+                        for (int n; (n = System.in.read(sound)) > 0; ) track.write(sound, 0, n);
+                        System.err.println("speaking to caller: sentence sent");
+                    } catch (Exception e) { System.err.println("speaking to caller: " + e); }
+                });
+                speaking.setDaemon(true);
+                speaking.start();
+            }
+            if (record != null) {
+                FileOutputStream out = new FileOutputStream(FileDescriptor.out);
+                byte[] sound = new byte[640];
+                int peak = 0;
+                for (int total = 0; total < RATE * 2 * SECONDS; ) {
+                    int read = record.read(sound, 0, sound.length);
+                    if (read <= 0) { System.err.println("hearing caller: read error " + read); break; }
+                    for (int i = 0; i + 1 < read; i += 2)
+                        peak = Math.max(peak, Math.abs((short) (sound[i] & 255 | sound[i + 1] << 8)));
+                    out.write(sound, 0, read);
+                    total += read;
+                }
+                System.err.println("hearing caller: loudest sample " + peak + " of 32767" + (peak == 0 ? " (pure silence: blocked)" : ""));
+            }
+            if (speaking != null) speaking.join(8000);
+        } finally {
+            audio.setMicrophoneMute(wasMuted);
+        }
+        System.exit(0);
+    }
+}

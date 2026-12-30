@@ -8,7 +8,7 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 
 ## Status
 
-Empty Mac and Android skeletons build. The audio spike is done (below); **next: choose the call audio path**. Do not build app features before it passes or fails.
+Empty Mac and Android skeletons build. The audio spike is done (below); **next: run the adb call audio test** (`spike/calltest/`). Do not build app features before it passes or fails.
 
 ## Audio spike result: Bluetooth call audio FAILS
 
@@ -16,8 +16,8 @@ Tested on macOS 27.2, Apple M5, realme Narzo 70 Pro. HFP control works (connect,
 call state, answer). `connectSCO` / `transferAudioToComputer` fail with `kIOReturnUnsupported`
 (0xe00002c7), ringing and during an active call. Do not retry SCO on macOS 26+.
 
-The voice plane below is therefore **not buildable on macOS 26+**. The replacement is the
-owner's decision and is still open.
+Owner's decision (2026-12-30): call audio goes over Wi-Fi through adb wireless debugging
+(see Voice below). Not yet proven on the realme.
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).
 On macOS 26+ it carries call audio over Wi-Fi through adb (`macos/CallLine/CallLine.java`);
@@ -28,7 +28,7 @@ Bluetooth is control only there. Keep attribution if any code is reused.
 | Side    | Choice |
 |---------|--------|
 | Mac     | Swift, macOS 15+, menu bar item + popup **and** a full window |
-| Android | Kotlin, Android 12+ (API 31), all vendors (realme is only the test phone) |
+| Android | Kotlin, Android 12+ (API 31; call audio on the Mac 13+), all vendors (realme is only the test phone) |
 
 ## Planes
 
@@ -36,13 +36,14 @@ Bluetooth is control only there. Keep attribution if any code is reused.
 Bonjour/mDNS as `_openlinkmac._tcp`. Carries pairing, dialing, call state, contact search,
 and later clipboard, notifications, chunked file transfer.
 
-**Voice (Bluetooth Classic):** Mac = Hands-Free unit, Android = Audio Gateway.
-- Use `IOBluetooth`. **Never `CoreBluetooth`/BLE for voice.**
-- Android's own OS is the Audio Gateway, so the app should need no Bluetooth audio code.
-- Swift imports `IOBluetooth` directly; add a C/ObjC bridging header only if something is not exposed.
+**Voice (Wi-Fi through adb):** during a call the Mac runs a small helper on the phone as the
+adb shell user, which streams 16 kHz mono PCM both ways. Android gives call audio to the shell,
+not to normal apps. The user must turn on Wireless debugging; audio needs Android 13+.
 
-**Without Wi-Fi:** answer, hang up and dial still work over Bluetooth HFP.
-Contacts and everything else need Wi-Fi.
+**Bluetooth Classic (HFP):** control only. Use `IOBluetooth`, never `CoreBluetooth`/BLE.
+
+**Without Wi-Fi:** answer, hang up and dial still work over Bluetooth HFP, with voice on the
+phone. Contacts and everything else need Wi-Fi.
 
 ## Pairing and trust
 
@@ -83,7 +84,7 @@ Answered on phone: phone or earbuds.
 
 ## Constraints
 
-- No root, no Shizuku. USB debugging features only later, and only if truly necessary.
+- No root, no Shizuku. adb (wireless debugging) is used for call audio only, because nothing else works.
 - Distribution: GitHub APK / F-Droid, not Google Play (so call log permission is usable).
 - No paid Apple Developer account and none planned: Mac builds are unsigned/un-notarized,
   so the README must explain the Gatekeeper override or building from source.
@@ -94,7 +95,8 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 
 ## Commands
 
-- Audio spike: `sh spike/run.sh` (log: `spike/build/spike.log`)
+- Bluetooth spike: `sh spike/run.sh` (log: `spike/build/spike.log`)
+- Call audio test: `sh spike/calltest/run.sh` during a phone call (phone on `adb`)
 - Mac: `cd mac && swift build` (`swift run` to launch)
 - Android: `cd android && ./gradlew assembleDebug` (needs `local.properties` with `sdk.dir`)
 
