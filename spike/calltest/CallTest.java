@@ -113,7 +113,15 @@ public class CallTest {
                     try {
                         if (!live) Thread.sleep(2000);
                         byte[] sound = new byte[640];
-                        for (int n; (n = System.in.read(sound)) > 0; ) { heard = System.nanoTime(); track.write(sound, 0, n); }
+                        int dropped = 0;
+                        // readNBytes keeps samples whole, so dropping a block cannot turn the rest into noise.
+                        for (int n; (n = System.in.readNBytes(sound, 0, sound.length)) > 0; ) {
+                            heard = System.nanoTime();
+                            // As AndroMac does: more than 200 ms waiting is lag that would stay, so drop it.
+                            if (live && System.in.available() > RATE * 2 / 5) { dropped += n; continue; }
+                            track.write(sound, 0, n);
+                        }
+                        System.err.println("speaking to caller: dropped " + dropped / (RATE * 2 / 1000) + " ms of late sound");
                         System.err.println("speaking to caller: sentence sent");
                     } catch (Exception e) { System.err.println("speaking to caller: " + e); }
                 });
