@@ -27,8 +27,17 @@ final class Spike: NSObject, ObservableObject, @preconcurrency IOBluetoothHandsF
     @Published var lines: [String] = []
     @Published var number = ""
     var handsFree: IOBluetoothHandsFreeDevice?
-    let phones = (IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? [])
-        .filter { $0.isHandsFreeAudioGateway }
+    @Published var phones: [IOBluetoothDevice] = []
+
+    func loadPhones() {
+        let paired = IOBluetoothDevice.pairedDevices() as? [IOBluetoothDevice] ?? []
+        for d in paired {
+            log("paired: \(d.name ?? "?") connected=\(d.isConnected()) phoneAudioGateway=\(d.isHandsFreeAudioGateway)")
+        }
+        // Falls back to device class (2 = phone) in case the hands-free service record is not cached yet.
+        phones = paired.filter { $0.isHandsFreeAudioGateway || $0.deviceClassMajor == 2 }
+        if phones.isEmpty { log("no paired phone found: check Bluetooth permission, then press Reload phones") }
+    }
 
     func log(_ text: String) {
         let line = "\(Date().formatted(.iso8601.time(includingFractionalSeconds: true))) \(text)"
@@ -72,7 +81,9 @@ struct SpikeApp: App {
     var body: some Scene {
         Window("Airoid audio spike", id: "main") {
             VStack(alignment: .leading) {
+                Text("Step 1: press Connect below. Being connected in macOS Bluetooth settings is not enough.")
                 HStack {
+                    Button("Reload phones") { spike.loadPhones() }
                     ForEach(spike.phones, id: \.addressString) { p in
                         Button("Connect \(p.name ?? "?")") { spike.connect(p) }
                     }
@@ -98,7 +109,10 @@ struct SpikeApp: App {
             }
             .padding()
             .frame(minWidth: 620, minHeight: 400)
-            .task { _ = await AVCaptureDevice.requestAccess(for: .audio) }
+            .task {
+                spike.loadPhones()
+                _ = await AVCaptureDevice.requestAccess(for: .audio)
+            }
         }
     }
 }
