@@ -8,7 +8,7 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 
 ## Status
 
-Empty Mac and Android skeletons build. The audio spike is done (below); **Next:** recheck live audio and delay; design of pairing is in `docs/superpowers/specs/`.
+Empty Mac and Android skeletons build. The audio spike is done (below); **Next:** design of pairing is in `docs/superpowers/specs/`.
 
 ## Audio spike result: Bluetooth call audio FAILS
 
@@ -20,7 +20,9 @@ Owner's decision (2026-12-30): call audio goes over Wi-Fi through adb wireless d
 (see Voice below). On the realme (Android API 36) the Mac hears the caller, with no noticeable delay after
 late audio is dropped. Mac-to-caller works with methods 1 and 2 (`spike/calltest/run.sh ways`). Method 0
 (`setCallRedirectionMode`) is accepted but **silent**, and code cannot detect that, so other
-phones may need a test call to pick a method. For audio bugs, check AndroMac first.
+phones may need a test call to pick a method. Live two-way audio works with method 1: clear,
+good delay. The app must also silence the phone's own call sound while the call is on the Mac
+(the spike does not). For audio bugs, check AndroMac first.
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).
 On macOS 26+ it carries call audio over Wi-Fi through adb (`macos/CallLine/CallLine.java`);
