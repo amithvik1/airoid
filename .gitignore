@@ -1,2 +1,6 @@
 .DS_Store
 graphify-out/
+.build/
+build/
+.gradle/
+local.properties

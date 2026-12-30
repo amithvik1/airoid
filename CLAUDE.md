@@ -8,7 +8,7 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 
 ## Status
 
-No code yet. **Next task: the audio spike** (below). Do not build app features before it passes or fails.
+Empty Mac and Android skeletons build. **Current task: the audio spike** (below). Do not build app features before it passes or fails.
 
 ## Audio spike (first, throwaway)
 
@@ -91,3 +91,13 @@ Answered on phone: phone or earbuds.
 ## Layout
 
 One repo, rooted here: `mac/` and `android/` (create when first needed).
+
+## Commands
+
+- Audio spike: `sh spike/run.sh` (log: `spike/build/spike.log`)
+- Mac: `cd mac && swift build` (`swift run` to launch)
+- Android: `cd android && ./gradlew assembleDebug` (needs `local.properties` with `sdk.dir`)
+
+## Git
+
+Commit locally. **Never push**: the owner pushes to GitHub manually.
