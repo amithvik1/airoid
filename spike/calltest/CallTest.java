@@ -5,6 +5,7 @@
 //
 // Runs on the phone as the adb shell user. stdin: 16 kHz 16-bit mono PCM to say to the caller.
 // stdout: the same format, what the caller says, for 10 seconds.
+// With the argument `live` both run until the call ends or the Mac stops sending for 5 seconds.
 
 import android.content.AttributionSource;
 import android.content.Context;
@@ -24,6 +25,8 @@ import java.lang.reflect.Method;
 
 public class CallTest {
     private static final int RATE = 16000, SECONDS = 10;
+
+    private static volatile long heard; // when the Mac last sent sound
 
     private static class Shell extends ContextWrapper {
         Shell(Context c) { super(c); }
@@ -56,6 +59,7 @@ public class CallTest {
                 if (way == 0) call(builder, "setCallRedirectionMode", int.class, 1);
                 AudioTrack track = builder.build();
                 if (way > 0 && (line == null || !track.setPreferredDevice(line))) { track.release(); throw new Exception("no call line"); }
+                track.setBufferSizeInFrames(RATE / 10); // 100 ms, or live talk lags
                 track.play();
                 System.err.println("speaking to caller: way " + way + " accepted");
                 return track;
@@ -76,6 +80,7 @@ public class CallTest {
     }
 
     public static void main(String[] args) throws Exception {
+        boolean live = args.length > 0 && args[0].equals("live");
         Looper.prepareMainLooper();
         Class<?> app = Class.forName("android.app.ActivityThread");
         Context context = new Shell((Context) app.getMethod("getSystemContext").invoke(app.getMethod("systemMain").invoke(null)));
@@ -106,9 +111,9 @@ public class CallTest {
             if (track != null) {
                 speaking = new Thread(() -> {
                     try {
-                        Thread.sleep(2000);
+                        if (!live) Thread.sleep(2000);
                         byte[] sound = new byte[640];
-                        for (int n; (n = System.in.read(sound)) > 0; ) track.write(sound, 0, n);
+                        for (int n; (n = System.in.read(sound)) > 0; ) { heard = System.nanoTime(); track.write(sound, 0, n); }
                         System.err.println("speaking to caller: sentence sent");
                     } catch (Exception e) { System.err.println("speaking to caller: " + e); }
                 });
@@ -119,7 +124,9 @@ public class CallTest {
                 FileOutputStream out = new FileOutputStream(FileDescriptor.out);
                 byte[] sound = new byte[640];
                 int peak = 0;
-                for (int total = 0; total < RATE * 2 * SECONDS; ) {
+                heard = System.nanoTime();
+                for (int total = 0; live || total < RATE * 2 * SECONDS; ) {
+                    if (live && (audio.getMode() != AudioManager.MODE_IN_CALL || System.nanoTime() - heard > 5_000_000_000L)) break;
                     int read = record.read(sound, 0, sound.length);
                     if (read <= 0) { System.err.println("hearing caller: read error " + read); break; }
                     for (int i = 0; i + 1 < read; i += 2)
@@ -129,7 +136,7 @@ public class CallTest {
                 }
                 System.err.println("hearing caller: loudest sample " + peak + " of 32767" + (peak == 0 ? " (pure silence: blocked)" : ""));
             }
-            if (speaking != null) speaking.join(8000);
+            if (speaking != null && !live) speaking.join(8000);
         } finally {
             audio.setMicrophoneMute(wasMuted);
         }

@@ -17,7 +17,8 @@ call state, answer). `connectSCO` / `transferAudioToComputer` fail with `kIORetu
 (0xe00002c7), ringing and during an active call. Do not retry SCO on macOS 26+.
 
 Owner's decision (2026-12-30): call audio goes over Wi-Fi through adb wireless debugging
-(see Voice below). Not yet proven on the realme.
+(see Voice below). On the realme (Android API 36) the Mac hears the caller; the
+other direction is not confirmed yet (`spike/calltest/live.sh`).
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).
 On macOS 26+ it carries call audio over Wi-Fi through adb (`macos/CallLine/CallLine.java`);
