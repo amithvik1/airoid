@@ -5,6 +5,7 @@
     <application
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
+        android:theme="@style/Airoid"
         android:label="@string/app_name">
         <activity android:name=".MainActivity" android:exported="true">
             <intent-filter>

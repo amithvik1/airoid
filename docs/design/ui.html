@@ -32,6 +32,7 @@ figure figcaption{color:var(--muted);font-size:12px;margin-top:10px}
 
 button{font:inherit;font-weight:600;border:0;border-radius:999px;padding:10px 20px;color:var(--text);background:var(--raised);cursor:pointer}
 button.go{background:var(--signal);color:#031416}
+button.answer{background:linear-gradient(135deg,#a8e63d,var(--teal));color:#061605}
 button.stop{background:var(--red);color:#1c0304}
 button.quiet{background:none;color:var(--muted);font-weight:500}
 button:focus-visible,input:focus-visible{outline:2px solid var(--teal);outline-offset:2px}
@@ -117,7 +118,7 @@ input{width:100%;font:inherit;font-size:22px;background:var(--raised);color:var(
     <div class="popup">
       <span class="wave live" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></span>
       <p class="who">Priya Sharma</p><p class="num">+91 98450 12345</p>
-      <div class="actions"><button class="stop">Decline</button><button class="go">Answer</button></div>
+      <div class="actions"><button class="stop">Decline</button><button class="answer">Answer</button></div>
     </div>
     <figcaption>Incoming call, top right of the screen</figcaption>
   </figure>

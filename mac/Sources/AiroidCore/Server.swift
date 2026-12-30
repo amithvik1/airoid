@@ -6,6 +6,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public struct State: Sendable {
         public var connected = false
         public var pairingCode: String?  // what the QR code holds, while waiting to pair
+        public var phoneName = "Phone"   // as the connected phone calls itself
         public var port: UInt16 = 0
         public var error: String?
         public init() {}
@@ -18,6 +19,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
     private var phone: NWConnection?
+    private var phoneName = "Phone"
     private var error: String?
 
     public init(folder: URL, onChange: @escaping @Sendable (State) -> Void) throws {
@@ -102,7 +104,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             else { return connection.cancel() }
             self.phone?.cancel()
             self.phone = connection
-            self.send(["type": "ok"], on: connection)
+            self.phoneName = String((message["name"] ?? "Phone").prefix(60))
+            self.send(["type": "ok", "name": Host.current().localizedName ?? "Mac"], on: connection)
             self.listen(on: connection)
             self.publish()
         }
@@ -125,6 +128,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private func publish() {
         var state = State()
         state.connected = phone != nil
+        state.phoneName = phoneName
         state.pairingCode = pairing.token.map { "airoid://pair?fp=\(identity.fingerprint)&token=\($0)" }
         state.port = listener?.port?.rawValue ?? 0
         state.error = error

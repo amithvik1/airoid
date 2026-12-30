@@ -3,6 +3,7 @@ package dev.airoid.app
 import android.content.Context
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
+import android.os.Build
 import android.os.Handler
 import android.os.Looper
 import android.security.keystore.KeyGenParameterSpec
@@ -45,6 +46,8 @@ class MacLink(context: Context, private val onState: (Int) -> Unit) {
         if (running) restart()
     }
 
+    val macName: String get() = prefs.getString("name", null).orEmpty()
+
     fun start() {
         running = true
         restart()
@@ -66,7 +69,7 @@ class MacLink(context: Context, private val onState: (Int) -> Unit) {
 
     private fun restart() {
         reset()
-        if (prefs.getString("fp", null) == null) return onState(R.string.scan)
+        if (prefs.getString("fp", null) == null) return onState(R.string.pair_title)
         onState(R.string.looking)
         val listener = object : NsdManager.DiscoveryListener {
             override fun onServiceFound(service: NsdServiceInfo) { main.post { if (discovery === this) { found.add(service); next() } } }
@@ -116,16 +119,17 @@ class MacLink(context: Context, private val onState: (Int) -> Unit) {
             .build()
         socket = client.newWebSocket(Request.Builder().url("https://mac.airoid:$port/").build(), object : WebSocketListener() {
             override fun onOpen(webSocket: WebSocket, response: Response) {
-                val hello = JSONObject().put("type", "hello")
+                val hello = JSONObject().put("type", "hello").put("name", Build.MODEL)
                 prefs.getString("token", null)?.let { hello.put("token", it) }
                 webSocket.send(hello.toString())
             }
 
             override fun onMessage(webSocket: WebSocket, text: String) {
                 main.post {
-                    if (socket !== webSocket || runCatching { JSONObject(text).getString("type") }.getOrNull() != "ok") return@post
+                    val reply = runCatching { JSONObject(text) }.getOrNull()
+                    if (socket !== webSocket || reply?.optString("type") != "ok") return@post
                     main.removeCallbacks(retry)
-                    prefs.edit().remove("token").apply()
+                    prefs.edit().remove("token").putString("name", reply.optString("name").take(60)).apply()
                     onState(R.string.connected)
                 }
             }
