@@ -27,6 +27,7 @@ public class CallTest {
     private static final int RATE = 16000, SECONDS = 10;
 
     private static volatile long heard; // when the Mac last sent sound
+    private static volatile int dropped; // bytes of late sound thrown away
 
     private static class Shell extends ContextWrapper {
         Shell(Context c) { super(c); }
@@ -113,7 +114,6 @@ public class CallTest {
                     try {
                         if (!live) Thread.sleep(2000);
                         byte[] sound = new byte[640];
-                        int dropped = 0;
                         // readNBytes keeps samples whole, so dropping a block cannot turn the rest into noise.
                         for (int n; (n = System.in.readNBytes(sound, 0, sound.length)) > 0; ) {
                             heard = System.nanoTime();
@@ -121,7 +121,6 @@ public class CallTest {
                             if (live && System.in.available() > RATE * 2 / 5) { dropped += n; continue; }
                             track.write(sound, 0, n);
                         }
-                        System.err.println("speaking to caller: dropped " + dropped / (RATE * 2 / 1000) + " ms of late sound");
                         System.err.println("speaking to caller: sentence sent");
                     } catch (Exception e) { System.err.println("speaking to caller: " + e); }
                 });
@@ -144,6 +143,7 @@ public class CallTest {
                 }
                 System.err.println("hearing caller: loudest sample " + peak + " of 32767" + (peak == 0 ? " (pure silence: blocked)" : ""));
             }
+            if (live) System.err.println("speaking to caller: dropped " + dropped / (RATE * 2 / 1000) + " ms of late sound");
             if (speaking != null && !live) speaking.join(8000);
         } finally {
             audio.setMicrophoneMute(wasMuted);

@@ -7,6 +7,7 @@ func toInt16(_ f: Float) -> Int16 { Int16(max(-32768, min(32767, f * 32768))) }
 
 @main struct Live {
     static func main() async throws {
+        setbuf(stdout, nil) // or "talk now" only shows after the run
         precondition(toInt16(toFloat(-32768)) == -32768 && toInt16(toFloat(1234)) == 1234 && toInt16(2) == 32767)
         guard await AVCaptureDevice.requestAccess(for: .audio) else {
             print("Microphone denied: allow it for your terminal in System Settings > Privacy & Security."); exit(1)
