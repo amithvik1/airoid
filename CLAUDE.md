@@ -8,7 +8,8 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 
 ## Status
 
-Empty Mac and Android skeletons build. The audio spike is done (below); **Next:** design of pairing is in `docs/superpowers/specs/`.
+Empty Mac and Android skeletons build. The audio spike is done (below); **Now:** pairing (slice 1, `docs/superpowers/specs/`, approved) is built on branch `pairing`;
+not yet tried between the Mac app and the phone.
 
 ## Audio spike result: Bluetooth call audio FAILS
 
@@ -54,7 +55,8 @@ phone. Contacts and everything else need Wi-Fi.
 
 - First launch: Mac generates a self-signed TLS certificate and shows a QR code with its
   SHA-256 fingerprint and a one-time pairing token. The phone scans it.
-- Both sides pin each other's certificate and store it long-term (Keychain / Android Keystore).
+- Both sides pin each other's certificate and store it long-term (Mac: a 0600 file in
+  Application Support, because unsigned builds re-prompt on Keychain; phone: Android Keystore).
   Reconnect is silent: no re-login, including after reboots and app updates.
 - 1 phone <-> 1 Mac.
 
@@ -102,8 +104,8 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 
 - Bluetooth spike: `sh spike/run.sh` (log: `spike/build/spike.log`)
 - Call audio test: `sh spike/calltest/run.sh` during a phone call (phone on `adb`)
-- Mac: `cd mac && swift build` (`swift run` to launch)
-- Android: `cd android && ./gradlew assembleDebug` (needs `local.properties` with `sdk.dir`)
+- Mac: `cd mac && swift build && swift test` (`swift run` to launch)
+- Android: `cd android && ./gradlew testDebugUnitTest assembleDebug` (needs `local.properties` with `sdk.dir`)
 
 ## Git
 

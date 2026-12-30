@@ -1,6 +1,6 @@
 # Slice 1: pair the phone with the Mac and stay connected
 
-Status: proposed, not approved.
+Status: approved 2026-12-30, built without a separate plan.
 
 ## Goal
 Scan a QR code once; afterwards the phone reconnects to the Mac silently. Both apps show
@@ -23,9 +23,9 @@ Scan a QR code once; afterwards the phone reconnects to the Mac silently. Both a
 - Rejected: own framing over a raw TLS socket (no OkHttp, but more code to get wrong);
   Google code scanner (needs Play services).
 
-## To decide
+## Decided
 The Mac's private key: the brief says Keychain, but unsigned builds make Keychain prompt again
-after every update. Proposed: a file readable only by the user (0600) in Application Support.
+after every update. Chosen: a file readable only by the user (0600) in Application Support.
 
 ## Not in this slice
 CompanionDeviceManager, background reconnect after reboot, calls, contacts.

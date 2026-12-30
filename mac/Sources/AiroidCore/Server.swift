@@ -1,0 +1,142 @@
+import Foundation
+import Network
+
+/// TLS WebSocket server the phone connects to, advertised as `_openlinkmac._tcp`.
+public final class Server: @unchecked Sendable {  // all state lives on `queue`
+    public struct State: Sendable {
+        public var connected = false
+        public var pairingCode: String?  // what the QR code holds, while waiting to pair
+        public var port: UInt16 = 0
+        public var error: String?
+        public init() {}
+    }
+
+    private let queue = DispatchQueue(label: "airoid.server")
+    private let identity: Identity
+    private let onChange: @Sendable (State) -> Void
+    private var pairing: Pairing
+    private var listener: NWListener?
+    private var connections: [ObjectIdentifier: NWConnection] = [:]
+    private var phone: NWConnection?
+    private var error: String?
+
+    public init(folder: URL, onChange: @escaping @Sendable (State) -> Void) throws {
+        identity = try Identity.loadOrCreate(in: folder)
+        pairing = Pairing(folder: folder)
+        self.onChange = onChange
+    }
+
+    public func start(advertise: Bool = true) throws {
+        let tls = NWProtocolTLS.Options()
+        let options = tls.securityProtocolOptions
+        sec_protocol_options_set_min_tls_protocol_version(options, .TLSv12)
+        sec_protocol_options_set_local_identity(options, sec_identity_create(identity.identity)!)
+        sec_protocol_options_set_peer_authentication_required(options, true)
+        // Any certificate passes the handshake, which proves the phone holds its key.
+        // Whether that key is welcome is decided by `Pairing` once it says hello.
+        sec_protocol_options_set_verify_block(options, { _, _, done in done(true) }, queue)
+
+        let tcp = NWProtocolTCP.Options()
+        tcp.enableKeepalive = true
+        tcp.keepaliveIdle = 15
+        let parameters = NWParameters(tls: tls, tcp: tcp)
+        let socket = NWProtocolWebSocket.Options()
+        socket.autoReplyPing = true
+        socket.maximumMessageSize = 64 * 1024
+        parameters.defaultProtocolStack.applicationProtocols.insert(socket, at: 0)
+
+        let listener = try NWListener(using: parameters)
+        if advertise { listener.service = NWListener.Service(type: "_openlinkmac._tcp") }
+        listener.stateUpdateHandler = { [weak self] state in
+            guard let self else { return }
+            if case .failed(let error) = state { self.error = error.localizedDescription }
+            self.publish()
+        }
+        listener.newConnectionHandler = { [weak self] in self?.accept($0) }
+        self.listener = listener
+        listener.start(queue: queue)
+    }
+
+    public func stop() {
+        queue.sync {
+            listener?.cancel()
+            connections.values.forEach { $0.cancel() }
+        }
+    }
+
+    public func pairNewPhone() {
+        queue.async {
+            self.pairing.forget()
+            self.phone?.cancel()
+            self.publish()
+        }
+    }
+
+    private func accept(_ connection: NWConnection) {
+        let id = ObjectIdentifier(connection)
+        connections[id] = connection
+        connection.stateUpdateHandler = { [weak self, weak connection] state in
+            guard let self, let connection else { return }
+            switch state {
+            case .ready: self.hello(from: connection)
+            case .failed, .waiting: connection.cancel()
+            case .cancelled:
+                self.connections[id] = nil
+                if self.phone === connection { self.phone = nil; self.publish() }
+            default: break
+            }
+        }
+        connection.start(queue: queue)
+        // A connection that never says hello does not get to stay.
+        queue.asyncAfter(deadline: .now() + 10) { [weak self, weak connection] in
+            if let connection, self?.phone !== connection { connection.cancel() }
+        }
+    }
+
+    private func hello(from connection: NWConnection) {
+        connection.receiveMessage { [weak self] data, _, _, _ in
+            guard let self else { return }
+            guard let data, let message = try? JSONDecoder().decode([String: String].self, from: data),
+                  message["type"] == "hello", let fingerprint = Self.peerFingerprint(connection),
+                  (try? self.pairing.admit(fingerprint: fingerprint, token: message["token"])) == true
+            else { return connection.cancel() }
+            self.phone?.cancel()
+            self.phone = connection
+            self.send(["type": "ok"], on: connection)
+            self.listen(on: connection)
+            self.publish()
+        }
+    }
+
+    // Nothing to read yet; receiving is how a closed connection is noticed.
+    private func listen(on connection: NWConnection) {
+        connection.receiveMessage { [weak self] data, context, _, error in
+            let socket = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
+            if error != nil || socket?.opcode == .close || (data == nil && context == nil) { return connection.cancel() }
+            self?.listen(on: connection)
+        }
+    }
+
+    private func send(_ message: [String: String], on connection: NWConnection) {
+        let context = NWConnection.ContentContext(identifier: "json", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
+        connection.send(content: try? JSONEncoder().encode(message), contentContext: context, completion: .idempotent)
+    }
+
+    private func publish() {
+        var state = State()
+        state.connected = phone != nil
+        state.pairingCode = pairing.token.map { "airoid://pair?fp=\(identity.fingerprint)&token=\($0)" }
+        state.port = listener?.port?.rawValue ?? 0
+        state.error = error
+        onChange(state)
+    }
+
+    private static func peerFingerprint(_ connection: NWConnection) -> String? {
+        guard let tls = connection.metadata(definition: NWProtocolTLS.definition) as? NWProtocolTLS.Metadata else { return nil }
+        var fingerprint: String?
+        _ = sec_protocol_metadata_access_peer_certificate_chain(tls.securityProtocolMetadata) { certificate in
+            if fingerprint == nil { fingerprint = Identity.fingerprint(of: sec_certificate_copy_ref(certificate).takeRetainedValue()) }
+        }
+        return fingerprint
+    }
+}

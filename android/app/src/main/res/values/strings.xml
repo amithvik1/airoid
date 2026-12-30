@@ -1,4 +1,8 @@
 <resources>
     <string name="app_name">Airoid</string>
     <string name="not_connected">Not connected</string>
+    <string name="connected">Connected to your Mac</string>
+    <string name="looking">Looking for your Mac…</string>
+    <string name="scan">Scan the QR code on your Mac</string>
+    <string name="bad_code">That is not an Airoid pairing code</string>
 </resources>
