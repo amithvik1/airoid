@@ -96,8 +96,8 @@ public class CallTest {
         for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
             if (device.getType() == AudioDeviceInfo.TYPE_TELEPHONY) line = device;
 
-        // `way0`..`way2` starts at that method: a phone can accept one and still send no sound.
-        AudioTrack track = toCaller(context, line, args.length > 0 && args[0].startsWith("way") ? args[0].charAt(3) - '0' : 0);
+        // `way0`..`way2` starts at that method. Default 1: the realme accepts 0 but sends no sound.
+        AudioTrack track = toCaller(context, line, args.length > 0 && args[0].startsWith("way") ? args[0].charAt(3) - '0' : 1);
         AudioRecord record = null;
         try {
             record = fromCaller(context);
