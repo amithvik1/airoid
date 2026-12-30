@@ -9,4 +9,6 @@
     <string name="scan_new">Scan a new code</string>
     <string name="pair_other">Pair a different Mac</string>
     <string name="bad_code">That is not an Airoid pairing code</string>
+    <string name="scan_hint">Hold the code on your Mac inside the frame</string>
+    <string name="cancel">Cancel</string>
 </resources>

@@ -12,7 +12,6 @@ import android.widget.ImageView
 import android.widget.LinearLayout
 import android.widget.TextView
 import android.widget.Toast
-import com.google.zxing.integration.android.IntentIntegrator
 
 /** The phone screens of docs/design/ui.html. */
 class MainActivity : Activity() {
@@ -86,13 +85,7 @@ class MainActivity : Activity() {
 
     private fun dp(value: Int) = (value * resources.displayMetrics.density).toInt()
 
-    private fun scan() {
-        IntentIntegrator(this)
-            .setDesiredBarcodeFormats(IntentIntegrator.QR_CODE)
-            .setBeepEnabled(false)
-            .setOrientationLocked(false)
-            .initiateScan()
-    }
+    private fun scan() = startActivityForResult(Intent(this, ScanActivity::class.java), 1)
 
     override fun onStart() {
         super.onStart()
@@ -104,10 +97,10 @@ class MainActivity : Activity() {
         super.onStop()
     }
 
-    @Deprecated("The scanner library reports through this")
+    @Deprecated("Fine for a plain Activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
-        val text = IntentIntegrator.parseActivityResult(requestCode, resultCode, data)?.contents ?: return
+        val text = data?.getStringExtra("text") ?: return
         val code = PairingCode.parse(text)
         if (code != null) link.pair(code) else Toast.makeText(this, R.string.bad_code, Toast.LENGTH_LONG).show()
     }

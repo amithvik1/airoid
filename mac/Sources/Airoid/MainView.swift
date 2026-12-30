@@ -40,6 +40,8 @@ struct MainView: View {
                     .accessibilityLabel("Pairing QR code")
                 Text("Open Airoid on your phone and scan this code.")
                 Text("Both need to be on the same Wi-Fi.").foregroundStyle(Color.muted)
+                Button("Phone can't connect? Allow Local Network") { openLocalNetworkSettings() }
+                    .buttonStyle(.link).font(.callout)
             } else {
                 Spacer()
                 Wave(on: model.state.connected)
@@ -47,6 +49,12 @@ struct MainView: View {
                     .font(.system(size: 20, weight: .semibold))
                 Text(model.state.connected ? "Connected" : "Open Airoid on it, on this Wi-Fi.").foregroundStyle(Color.muted)
                 Spacer()
+                // macOS blocks the app's announcement without saying so.
+                if !model.state.connected {
+                    Text("Never connects? Allow Airoid under Local Network.")
+                        .font(.callout).foregroundStyle(Color.muted)
+                    Button("Open privacy settings") { openLocalNetworkSettings() }
+                }
                 Button("Pair a different phone") { model.pairNewPhone() }
                     .buttonStyle(.plain).foregroundStyle(Color.muted)
             }
@@ -57,6 +65,10 @@ struct MainView: View {
         .frame(width: 340, height: 440)
         .background(Color.surface)
         .preferredColorScheme(.dark)
+    }
+
+    private func openLocalNetworkSettings() {
+        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!)
     }
 
     private func qrCode(_ text: String) -> NSImage {

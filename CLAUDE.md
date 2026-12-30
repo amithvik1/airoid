@@ -105,6 +105,9 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 - Bluetooth spike: `sh spike/run.sh` (log: `spike/build/spike.log`)
 - Call audio test: `sh spike/calltest/run.sh` during a phone call (phone on `adb`)
 - Mac: `cd mac && swift build && swift test`; app bundle: `sh mac/build-app.sh open`
+- If the phone never finds the Mac: allow Airoid in System Settings > Privacy & Security >
+  Local Network (macOS silently hides the announcement; a rebuild may need it again)
+- Phone logs: `adb logcat -s Airoid`
 - UI design (dark only): `docs/design/ui.html`; build native screens to match it
 - Android: `cd android && ./gradlew testDebugUnitTest assembleDebug` (needs `local.properties` with `sdk.dir`)
 
