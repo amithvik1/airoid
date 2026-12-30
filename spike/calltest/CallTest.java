@@ -49,8 +49,8 @@ public class CallTest {
         return new AudioFormat.Builder().setSampleRate(RATE).setEncoding(AudioFormat.ENCODING_PCM_16BIT).setChannelMask(channel).build();
     }
 
-    private static AudioTrack toCaller(Context context, AudioDeviceInfo line) {
-        for (int way = 0; way < 3; way++) {
+    private static AudioTrack toCaller(Context context, AudioDeviceInfo line, int first) {
+        for (int way = first; way < 3; way++) {
             try {
                 AudioAttributes.Builder about = new AudioAttributes.Builder().setContentType(AudioAttributes.CONTENT_TYPE_SPEECH);
                 if (way < 2) call(about, "setSystemUsage", int.class, 17); // USAGE_CALL_ASSISTANT
@@ -96,7 +96,8 @@ public class CallTest {
         for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
             if (device.getType() == AudioDeviceInfo.TYPE_TELEPHONY) line = device;
 
-        AudioTrack track = toCaller(context, line);
+        // `way0`..`way2` starts at that method: a phone can accept one and still send no sound.
+        AudioTrack track = toCaller(context, line, args.length > 0 && args[0].startsWith("way") ? args[0].charAt(3) - '0' : 0);
         AudioRecord record = null;
         try {
             record = fromCaller(context);

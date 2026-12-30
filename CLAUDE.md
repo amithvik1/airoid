@@ -8,7 +8,7 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 
 ## Status
 
-Empty Mac and Android skeletons build. The audio spike is done (below); The adb call audio test passed; **next: design the call feature**.
+Empty Mac and Android skeletons build. The audio spike is done (below); **Next:** confirm Mac-to-caller audio; design of pairing is in `docs/superpowers/specs/`.
 
 ## Audio spike result: Bluetooth call audio FAILS
 
@@ -17,8 +17,9 @@ call state, answer). `connectSCO` / `transferAudioToComputer` fail with `kIORetu
 (0xe00002c7), ringing and during an active call. Do not retry SCO on macOS 26+.
 
 Owner's decision (2026-12-30): call audio goes over Wi-Fi through adb wireless debugging
-(see Voice below). Proven both ways on the realme (Android API 36) with
-`spike/calltest/live.sh`; first run had 2-3 s delay. For audio bugs, check AndroMac first.
+(see Voice below). On the realme (Android API 36) the Mac hears the caller, with no noticeable delay after
+late audio is dropped. Mac-to-caller is **unconfirmed**: it may have been the phone's mic
+(`spike/calltest/run.sh ways`). For audio bugs, check AndroMac first.
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).
 On macOS 26+ it carries call audio over Wi-Fi through adb (`macos/CallLine/CallLine.java`);
