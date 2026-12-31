@@ -32,8 +32,6 @@ Caller-hears-themselves echo (2026-12-31, realme): the helper's `setMicrophoneMu
 the phone's own mute button did. So `CallMuter` (InCallService) presses it, which needs
 `appops set dev.airoid.app MANAGE_ONGOING_CALLS allow` over adb. ColorOS refuses that unless
 "Disable permission monitoring" is on in Developer options. Worked on a real call: echo barely noticeable.
-The Mac uses Apple voice processing (echo cancel + gain) on one AVAudioEngine; on macOS 27 it only
-starts if the mixer->output connection is mono. Speaker->mic pickup measured -20 dB off, -58 dB on.
 For audio bugs, check AndroMac first. **Never place calls from the owner's phone to test.**
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).

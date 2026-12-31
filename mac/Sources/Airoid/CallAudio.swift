@@ -13,7 +13,8 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     private let model: String
     private let onProblem: @Sendable (String) -> Void
     private let onLive: @Sendable (Bool) -> Void  // sound is flowing through the Mac
-    private var engine: AVAudioEngine?  // mic and speaker together, so the echo can be cancelled
+    private var microphone: AVAudioEngine?
+    private var output: AVAudioEngine?  // apart from the microphone's, so it can change device
     private var player: AVAudioPlayerNode?
     private var onSpeaker = false
     private let muted = OSAllocatedUnfairLock(initialState: false)
@@ -45,12 +46,12 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     }
 
     private func route() {
-        guard let engine, let player, let device = onSpeaker ? builtInSpeaker() : defaultOutput() else { return }
+        guard let output, let player, let device = onSpeaker ? builtInSpeaker() : defaultOutput() else { return }
         player.stop()
-        engine.stop()
+        output.stop()
         do {
-            try engine.outputNode.auAudioUnit.setDeviceID(device)
-            try engine.start()
+            try output.outputNode.auAudioUnit.setDeviceID(device)
+            try output.start()
             player.play()
         } catch {
             onProblem("Could not change the speaker: \(error.localizedDescription)")
@@ -61,7 +62,8 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     func stop() {
         queue.async {
             self.stopped = true
-            self.engine?.stop()
+            self.microphone?.stop()
+            self.output?.stop()
             try? self.input?.close()
             if let process = self.process {
                 self.queue.asyncAfter(deadline: .now() + 10) { if process.isRunning { process.terminate() } }
@@ -103,20 +105,12 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         process.standardError = messages
         signal(SIGPIPE, SIG_IGN)
 
-        let engine = AVAudioEngine(), player = AVAudioPlayerNode()
-        // Apple's echo cancelling and level control, or the caller hears themselves from our speaker.
-        try engine.inputNode.setVoiceProcessingEnabled(true)
-        engine.inputNode.voiceProcessingOtherAudioDuckingConfiguration = .init(enableAdvancedDucking: false, duckingLevel: .min)
+        let engine = AVAudioEngine(), output = AVAudioEngine(), player = AVAudioPlayerNode()
         let wire = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: wire)
+        output.attach(player)
+        output.connect(player, to: output.mainMixerNode, format: wire)
         let mic = engine.inputNode.outputFormat(forBus: 0)
-        // With voice processing the mic has several channels; the cleaned voice is the first.
-        guard mic.sampleRate > 0,
-              let voice = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: mic.sampleRate, channels: 1, interleaved: false),
-              let resample = AVAudioConverter(from: voice, to: wire) else { throw Problem("No microphone found.") }
-        // Without a mono output voice processing does not start.
-        engine.connect(engine.mainMixerNode, to: engine.outputNode, format: voice)
+        guard mic.sampleRate > 0, let resample = AVAudioConverter(from: mic, to: wire) else { throw Problem("No microphone found.") }
 
         let ready = OSAllocatedUnfairLock(initialState: false)  // the helper has started
         let queued = OSAllocatedUnfairLock(initialState: 0)     // samples waiting to be played
@@ -128,10 +122,7 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
             guard ready.withLock({ $0 }) else { return }
             let size = AVAudioFrameCount(Double(buffer.frameLength) * 16000 / mic.sampleRate) + 32
             let out = AVAudioPCMBuffer(pcmFormat: wire, frameCapacity: size)!
-            let first = AVAudioPCMBuffer(pcmFormat: voice, frameCapacity: buffer.frameLength)!
-            first.frameLength = buffer.frameLength
-            first.floatChannelData![0].update(from: buffer.floatChannelData![0], count: Int(buffer.frameLength))
-            nonisolated(unsafe) var next: AVAudioPCMBuffer? = first
+            nonisolated(unsafe) var next: AVAudioPCMBuffer? = buffer
             resample.convert(to: out, error: nil) { _, status in
                 defer { next = nil }
                 status.pointee = next == nil ? .noDataNow : .haveData
@@ -176,8 +167,10 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         self.process = process
         input = speaker
         try engine.start()
+        microphone = engine
+        try output.start()
         player.play()
-        self.engine = engine
+        self.output = output
         self.player = player
         if onSpeaker { route() }
     }
