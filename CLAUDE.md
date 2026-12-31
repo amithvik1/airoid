@@ -25,7 +25,8 @@ late audio is dropped. Mac-to-caller works with methods 1 and 2 (`spike/calltest
 phones may need a test call to pick a method. Live two-way audio works with method 1: clear,
 good delay. The app must also silence the phone's own call sound while the call is on the Mac
 (the spike does not). On the realme, stream mute does nothing and volume 0 becomes 1 (still
-audible); the helper now also sets `device_mute=true;direction=rx` (unconfirmed by ear).
+audible on loudspeaker). `device_mute` and vendor keys do not mute it either. The helper moves the
+call to the earpiece at minimum volume (near silent there; unconfirmed in the app).
 For audio bugs, check AndroMac first. **Never place calls from the owner's phone to test.**
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).

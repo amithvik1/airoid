@@ -83,9 +83,15 @@ public class CallTest {
     // The volume to give back, kept on disk: adb dropping ends this program before it can restore.
     private static final java.io.File SAVED = new java.io.File("/data/local/tmp/airoid-call-volume");
 
-    // The caller is heard on the Mac alone. Muting the stream does nothing on the realme, so two things:
-    // the lowest call volume (0 is raised to 1), and the speaker mute Google's dialer uses.
-    private static int silence(AudioManager audio) {
+    // The caller is heard on the Mac alone. No mute reaches the realme's call speaker without root, so:
+    // off the loudspeaker, lowest volume (0 is raised to 1), and the mute Google's dialer uses for phones
+    // where that one works.
+    private static int silence(AudioManager audio) throws InterruptedException {
+        for (AudioDeviceInfo device : audio.getAvailableCommunicationDevices())
+            if (device.getType() == AudioDeviceInfo.TYPE_BUILTIN_EARPIECE) {
+                System.err.println("to the earpiece: " + audio.setCommunicationDevice(device));
+                Thread.sleep(500); // each output has its own volume: read it after the switch
+            }
         int volume = audio.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
         try {
             if (volume <= 1 && SAVED.exists()) volume = Integer.parseInt(new String(java.nio.file.Files.readAllBytes(SAVED.toPath())));
@@ -99,6 +105,7 @@ public class CallTest {
     private static void restore(AudioManager audio, int volume) {
         audio.setParameters("device_mute=false;direction=rx");
         audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, volume, 0);
+        audio.clearCommunicationDevice();
         SAVED.delete();
     }
 
