@@ -80,69 +80,19 @@ public class CallTest {
         return builder.build();
     }
 
-    // The caller is heard on the Mac alone, as AndroMac does it. Muting can be refused: then as low as it goes.
-    private static void silence(AudioManager audio) {
-        audio.adjustStreamVolume(AudioManager.STREAM_VOICE_CALL, AudioManager.ADJUST_MUTE, 0);
-        if (!audio.isStreamMute(AudioManager.STREAM_VOICE_CALL))
-            audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, audio.getStreamMinVolume(AudioManager.STREAM_VOICE_CALL), 0);
-    }
+    // The volume to give back, kept on disk: adb dropping ends this program before it can restore.
+    private static final java.io.File SAVED = new java.io.File("/data/local/tmp/airoid-call-volume");
 
-    // Which of these silences this phone's own earpiece is found by ear: see run.sh quiet.
-    private static void quiet(AudioManager audio, int way, boolean on) throws Exception {
-        int call = AudioManager.STREAM_VOICE_CALL;
-        if (way == 1) {
-            if (on) audio.setStreamVolume(call, 0, 0);
-        } else if (way == 2) {
-            // Below AudioManager: tell the audio policy that the earpiece is at volume 0.
-            for (Method method : Class.forName("android.media.AudioSystem").getDeclaredMethods()) {
-                if (!method.getName().equals("setStreamVolumeIndexAS")) continue;
-                Class<?>[] types = method.getParameterTypes();
-                Object[] values = new Object[types.length];
-                for (int i = 0; i < types.length; i++) values[i] = types[i] == boolean.class ? on : 0;
-                values[0] = call;
-                if (types.length > 2) {
-                    values[1] = on ? 0 : audio.getStreamVolume(call);
-                    values[types.length - 1] = AudioDeviceInfo.TYPE_BUILTIN_EARPIECE; // the policy's earpiece is also 1
-                }
-                System.err.println("  answered " + method.invoke(null, values));
-                return;
-            }
-            throw new Exception("not on this phone");
-        } else if (way == 3) {
-            Method mute = AudioManager.class.getDeclaredMethod("setMasterMute", boolean.class, int.class);
-            mute.setAccessible(true);
-            mute.invoke(audio, on, 0);
-        } else {
-            audio.setParameters("SET_SPEECH_DL_MUTE=" + (on ? 1 : 0)); // a guess at MediaTek's name for it
-        }
-    }
-
-    private static void tryQuiet(Context context, AudioManager audio) throws Exception {
-        String[] names = {"normal, nothing changed", "volume zero", "policy volume zero", "master mute", "driver setting"};
-        AudioRecord record = fromCaller(context);
-        record.startRecording();
+    // The caller is heard on the Mac alone. On the realme (MediaTek) muting the stream leaves the
+    // earpiece playing; volume 0, which the shell may set, does not.
+    private static int silence(AudioManager audio) {
         int volume = audio.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
-        byte[] sound = new byte[640];
-        for (int way = 0; way < names.length; way++) {
-            System.err.println("WAY " + way + " (" + names[way] + "): listen to the PHONE now");
-            try {
-                if (way > 0) quiet(audio, way, true);
-                int peak = 0;
-                for (int total = 0; total < RATE * 2 * 7; ) {
-                    int read = record.read(sound, 0, sound.length);
-                    if (read <= 0) break;
-                    for (int i = 0; i + 1 < read; i += 2) peak = Math.max(peak, Math.abs((short) (sound[i] & 255 | sound[i + 1] << 8)));
-                    total += read;
-                }
-                System.err.println("  the Mac would still hear: " + (peak > 500 ? "yes" : "NO") + " (" + peak + ")");
-            } catch (Exception e) {
-                System.err.println("  refused: " + (e.getCause() != null ? e.getCause() : e));
-            } finally {
-                try { if (way > 0) quiet(audio, way, false); } catch (Exception e) { System.err.println("  undo: " + e); }
-                audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, volume, 0);
-            }
-            Thread.sleep(1500);
-        }
+        try {
+            if (volume == 0 && SAVED.exists()) volume = Integer.parseInt(new String(java.nio.file.Files.readAllBytes(SAVED.toPath())));
+            else java.nio.file.Files.write(SAVED.toPath(), Integer.toString(volume).getBytes());
+        } catch (Exception e) { System.err.println("keeping the call volume: " + e); }
+        audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, 0, 0);
+        return volume;
     }
 
     public static void main(String[] args) throws Exception {
@@ -180,9 +130,9 @@ public class CallTest {
 
         boolean wasMuted = audio.isMicrophoneMute();
         audio.setMicrophoneMute(true); // so the caller only hears what the Mac sends
-        int volume = audio.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+        int volume = 0;
         try {
-            if (live) silence(audio);
+            if (live) volume = silence(audio);
             Thread speaking = null;
             if (track != null) {
                 speaking = new Thread(() -> {
@@ -222,9 +172,9 @@ public class CallTest {
             if (speaking != null && !live) speaking.join(8000);
         } finally {
             audio.setMicrophoneMute(wasMuted);
-            if (live) {
-                audio.adjustStreamVolume(AudioManager.STREAM_VOICE_CALL, AudioManager.ADJUST_UNMUTE, 0);
+            if (volume > 0) {
                 audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, volume, 0);
+                SAVED.delete();
             }
         }
         System.exit(0);
