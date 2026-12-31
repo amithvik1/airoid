@@ -117,6 +117,7 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         let rest = OSAllocatedUnfairLock(initialState: Data())
         let speaker = toPhone.fileHandleForWriting
         let muted = muted
+        let gate = OSAllocatedUnfairLock(initialState: EchoGate())
         engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: mic) { buffer, _ in
             // Sound sent before the helper reads would queue up and stay as delay.
             guard ready.withLock({ $0 }) else { return }
@@ -129,7 +130,7 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
                 return next
             }
             let samples = UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))
-            try? speaker.write(contentsOf: samples.map(muted.withLock({ $0 }) ? { _ in 0 } : toInt16).withUnsafeBufferPointer { Data(buffer: $0) })
+            try? speaker.write(contentsOf: samples.map { [gain = muted.withLock({ $0 }) ? 0 : gate.withLock({ $0.gain(at: ProcessInfo.processInfo.systemUptime) })] in toInt16($0 * gain) }.withUnsafeBufferPointer { Data(buffer: $0) })
         }
         let onLive = onLive
         fromPhone.fileHandleForReading.readabilityHandler = { handle in
@@ -148,6 +149,8 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
             let buffer = AVAudioPCMBuffer(pcmFormat: wire, frameCapacity: AVAudioFrameCount(samples.count))!
             buffer.frameLength = buffer.frameCapacity
             for (index, sample) in samples.enumerated() { buffer.floatChannelData![0][index] = toFloat(sample) }
+            let wait = Double(queued.withLock { $0 }) / 16000
+            gate.withLock { $0.play(samples, after: wait, at: ProcessInfo.processInfo.systemUptime) }
             queued.withLock { $0 += samples.count }
             player.scheduleBuffer(buffer) { queued.withLock { $0 -= samples.count } }
         }
