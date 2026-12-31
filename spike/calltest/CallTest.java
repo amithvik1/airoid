@@ -164,10 +164,16 @@ public class CallTest {
             if (record != null) {
                 FileOutputStream out = new FileOutputStream(FileDescriptor.out);
                 byte[] sound = new byte[640];
-                int peak = 0;
+                int peak = 0, reads = 0;
                 heard = System.nanoTime();
                 for (int total = 0; live || total < RATE * 2 * SECONDS; ) {
                     if (live && (audio.getMode() != AudioManager.MODE_IN_CALL || System.nanoTime() - heard > 5_000_000_000L)) break;
+                    // The phone's mic comes back on when a dialled call is picked up, and the caller then
+                    // hears themselves. So mute again about twice a second, not once at the start.
+                    if (live && reads++ % 25 == 0) {
+                        if (!audio.isMicrophoneMute()) System.err.println("phone mic was on again: muting");
+                        audio.setMicrophoneMute(true);
+                    }
                     int read = record.read(sound, 0, sound.length);
                     if (read <= 0) { System.err.println("hearing caller: read error " + read); break; }
                     for (int i = 0; i + 1 < read; i += 2)
