@@ -8,8 +8,9 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 
 ## Status
 
-Empty Mac and Android skeletons build. The audio spike is done (below); **Now:** pairing (slice 1, `docs/superpowers/specs/`, approved) is built on branch `pairing`;
-not yet tried between the Mac app and the phone.
+Pairing (slice 1) works on the realme, including reconnect. **Now:** the call popup (slice 2,
+branch `calls`) is built and unit-tested on the Mac; not yet tried on a real call.
+Next: call audio over adb, then dialling and contact search.
 
 ## Audio spike result: Bluetooth call audio FAILS
 
@@ -62,13 +63,13 @@ phone. Contacts and everything else need Wi-Fi.
 
 ## Android background behaviour
 
-- Register the Mac through `CompanionDeviceManager` and use `CompanionDeviceService`
-  presence, so Android keeps the app bound while the Mac is connected over Bluetooth.
+- Today: a `PHONE_STATE` manifest receiver wakes `CallService` when the phone rings. It needs
+  no Bluetooth; whether vendors allow it from a closed app is untested.
+- Fallback the owner asked about: `CompanionDeviceManager` + `CompanionDeviceService` presence
+  over Bluetooth. Add it if the receiver is unreliable.
 - **No permanent notification.** Show a foreground notification only during a call, then remove it.
-- Accepted: Mac out of Bluetooth range or Bluetooth off means the app is not connected,
-  even on the same Wi-Fi.
 - Asking the user for unrestricted battery usage is acceptable.
-- Binding does not guarantee the process survives: verify on the realme.
+- Verify on the realme with the app swiped away and the screen off.
 
 ## Version 1 scope (calls)
 

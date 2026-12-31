@@ -45,9 +45,10 @@ struct MainView: View {
             } else {
                 Spacer()
                 Wave(on: model.state.connected)
-                Text(model.state.connected ? model.state.phoneName : "Looking for your phone")
+                Text(model.state.connected ? model.state.phoneName : "Waiting for your phone")
                     .font(.system(size: 20, weight: .semibold))
-                Text(model.state.connected ? "Connected" : "Open Airoid on it, on this Wi-Fi.").foregroundStyle(Color.muted)
+                Text(model.state.connected ? "Connected" : "It connects when a call comes in, or while Airoid is open on it.")
+                    .foregroundStyle(Color.muted)
                 Spacer()
                 // macOS blocks the app's announcement without saying so.
                 if !model.state.connected {

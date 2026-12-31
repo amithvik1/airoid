@@ -1,10 +1,16 @@
 package dev.airoid.app
 
+import android.Manifest
 import android.app.Activity
 import android.content.Intent
+import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.graphics.drawable.GradientDrawable
+import android.net.Uri
+import android.os.Build
 import android.os.Bundle
+import android.os.PowerManager
+import android.provider.Settings
 import android.view.Gravity
 import android.view.View
 import android.widget.Button
@@ -20,6 +26,7 @@ class MainActivity : Activity() {
     private lateinit var title: TextView
     private lateinit var detail: TextView
     private lateinit var button: Button
+    private lateinit var access: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -38,6 +45,12 @@ class MainActivity : Activity() {
             addView(title.apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(8)) })
             addView(detail.apply { gravity = Gravity.CENTER })
         }
+        access = text(14f, R.color.teal, bold = true).apply {
+            setText(R.string.allow_calls)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(16))
+            setOnClickListener { allowCalls() }
+        }
         button = Button(this).apply {
             isAllCaps = false
             textSize = 15f
@@ -51,9 +64,10 @@ class MainActivity : Activity() {
             setPadding(dp(24), dp(24), dp(24), dp(24))
             addView(header)
             addView(center, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+            addView(access)
             addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
         })
-        link = MacLink(applicationContext, ::show)
+        link = MacLink.get(this)
     }
 
     private fun show(state: Int) {
@@ -66,6 +80,7 @@ class MainActivity : Activity() {
             unpaired -> getString(R.string.pair_detail)
             else -> getString(R.string.looking_detail)
         }
+        access.visibility = if (!unpaired && (missing().isNotEmpty() || !unrestricted())) View.VISIBLE else View.GONE
         button.setText(if (connected) R.string.pair_other else if (unpaired) R.string.scan else R.string.scan_new)
         button.setTextColor(getColor(if (connected) R.color.muted else if (unpaired) R.color.on_signal else R.color.text))
         button.background = GradientDrawable().apply {
@@ -87,13 +102,48 @@ class MainActivity : Activity() {
 
     private fun scan() = startActivityForResult(Intent(this, ScanActivity::class.java), 1)
 
+    private fun missing() = buildList {
+        add(Manifest.permission.READ_PHONE_STATE)
+        add(Manifest.permission.READ_CALL_LOG) // for the caller's number
+        add(Manifest.permission.ANSWER_PHONE_CALLS)
+        add(Manifest.permission.READ_CONTACTS)
+        if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
+    }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
+
+    // Without this Android may not let a call wake the app.
+    private fun unrestricted() = getSystemService(PowerManager::class.java).isIgnoringBatteryOptimizations(packageName)
+
+    private fun allowCalls() {
+        val needed = missing()
+        if (needed.isNotEmpty()) requestPermissions(needed.toTypedArray(), 2)
+        else startActivity(Intent(Settings.ACTION_REQUEST_IGNORE_BATTERY_OPTIMIZATIONS, Uri.parse("package:$packageName")))
+    }
+
+    // Asks for one thing after the other; a refusal stops there and the row stays.
+    override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode != 2) return
+        if (missing().isEmpty() && !unrestricted()) allowCalls()
+        else if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) {
+            // Android stops asking after two refusals; the settings page still works.
+            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+        }
+    }
+
     override fun onStart() {
         super.onStart()
-        link.start()
+        link.onState = ::show
+        link.hold(this)
+        show(link.state)
+    }
+
+    override fun onResume() {
+        super.onResume()
+        show(link.state) // back from a permission or settings screen
     }
 
     override fun onStop() {
-        link.stop()
+        link.onState = {}
+        link.release(this)
         super.onStop()
     }
 

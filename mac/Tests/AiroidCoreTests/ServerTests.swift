@@ -33,6 +33,16 @@ private final class Phone: NSObject, URLSessionDelegate, @unchecked Sendable {
     }
 }
 
+/// The socket of a paired phone, kept open.
+private func open(_ phone: Phone, port: UInt16, token: String) async throws -> URLSessionWebSocketTask {
+    let session = URLSession(configuration: .ephemeral, delegate: phone, delegateQueue: nil)
+    let socket = session.webSocketTask(with: URL(string: "wss://localhost:\(port)/")!)
+    socket.resume()
+    try await socket.send(.string(#"{"type":"hello","token":"\#(token)"}"#))
+    _ = try await socket.receive()
+    return socket
+}
+
 private final class Box: @unchecked Sendable {
     private let lock = NSLock()
     private var value = Server.State()
@@ -74,4 +84,40 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     #expect(await phone.connects(port: box.state.port, token: nil))
     #expect(await stranger.connects(port: box.state.port, token: nil) == false)
     server.stop()
+}
+
+@Test(.timeLimit(.minutes(1))) func callsReachTheMacAndAnswersReachThePhone() async throws {
+    let (server, box) = try await start(folder())
+    defer { server.stop() }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: try #require(query.first { $0.name == "fp" }?.value))
+    let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
+
+    func report(_ state: String) async throws {
+        try await socket.send(.string(#"{"type":"call","state":"\#(state)","name":"Priya","number":"123"}"#))
+    }
+    func until(_ done: (Server.Call?) -> Bool) async throws {
+        while !done(box.state.call) { try await Task.sleep(for: .milliseconds(20)) }
+    }
+    func command() async throws -> String {
+        guard case .string(let text) = try await socket.receive() else { return "" }
+        return text
+    }
+
+    try await report("ringing")
+    try await until { $0?.name == "Priya" && $0?.answered == nil }
+    server.answer()
+    #expect(try await command().contains("answer"))
+    try await report("active")
+    try await until { $0?.answered != nil }
+    server.end()
+    #expect(try await command().contains("end"))
+    try await report("idle")
+    try await until { $0 == nil }
+
+    try await report("ringing")
+    try await until { $0 != nil }
+    try await report("active")  // answered on the phone itself
+    try await until { $0 == nil }
 }

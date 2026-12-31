@@ -9,7 +9,14 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var phoneName = "Phone"   // as the connected phone calls itself
         public var port: UInt16 = 0
         public var error: String?
+        public var call: Call?           // what the popup shows
         public init() {}
+    }
+
+    public struct Call: Sendable, Equatable {
+        public var name: String
+        public var number: String
+        public var answered: Date?       // nil while ringing
     }
 
     private let queue = DispatchQueue(label: "airoid.server")
@@ -21,6 +28,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var phone: NWConnection?
     private var phoneName = "Phone"
     private var error: String?
+    private var call: Call?
+    private var answeredHere = false
 
     public init(folder: URL, onChange: @escaping @Sendable (State) -> Void) throws {
         identity = try Identity.loadOrCreate(in: folder)
@@ -74,6 +83,41 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
+    public func answer() {
+        queue.async {
+            guard self.call != nil, let phone = self.phone else { return }
+            self.answeredHere = true
+            self.send(["type": "answer"], on: phone)
+        }
+    }
+
+    /// Declines a ringing call or hangs up.
+    public func end() {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "end"], on: phone) }
+        }
+    }
+
+    private func handle(_ message: [String: String]) {
+        guard message["type"] == "call" else { return }
+        let new = Call(name: String((message["name"] ?? "").prefix(100)),
+                       number: String((message["number"] ?? "").prefix(40)))
+        switch message["state"] {
+        case "ringing":
+            call = new
+        case "active" where answeredHere:  // a call answered on the phone stays on the phone
+            var active = call ?? new
+            active.answered = active.answered ?? Date()
+            call = active
+        case "active":
+            call = nil
+        default:
+            call = nil
+            answeredHere = false
+        }
+        publish()
+    }
+
     private func accept(_ connection: NWConnection) {
         let id = ObjectIdentifier(connection)
         connections[id] = connection
@@ -84,7 +128,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             case .failed, .waiting: connection.cancel()
             case .cancelled:
                 self.connections[id] = nil
-                if self.phone === connection { self.phone = nil; self.publish() }
+                if self.phone === connection { self.phone = nil; self.call = nil; self.publish() }
             default: break
             }
         }
@@ -111,11 +155,12 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
-    // Nothing to read yet; receiving is how a closed connection is noticed.
     private func listen(on connection: NWConnection) {
         connection.receiveMessage { [weak self] data, context, _, error in
             let socket = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
             if error != nil || socket?.opcode == .close || (data == nil && context == nil) { return connection.cancel() }
+            if let data, self?.phone === connection,
+               let message = try? JSONDecoder().decode([String: String].self, from: data) { self?.handle(message) }
             self?.listen(on: connection)
         }
     }
@@ -132,6 +177,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         state.pairingCode = pairing.token.map { "airoid://pair?fp=\(identity.fingerprint)&token=\($0)" }
         state.port = listener?.port?.rawValue ?? 0
         state.error = error
+        state.call = call
         onChange(state)
     }
 

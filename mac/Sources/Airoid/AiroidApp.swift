@@ -6,11 +6,16 @@ import SwiftUI
 final class Model {
     var state = Server.State()
     private var server: Server?
+    private let popup = CallPopup()
 
     init() {
         do {
             let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid")) { [weak self] state in
-                Task { @MainActor in self?.state = state }
+                Task { @MainActor in
+                    guard let self else { return }
+                    self.state = state
+                    self.popup.update(self)
+                }
             }
             try server.start()
             self.server = server
@@ -20,6 +25,8 @@ final class Model {
     }
 
     func pairNewPhone() { server?.pairNewPhone() }
+    func answer() { server?.answer() }
+    func end() { server?.end() }
 }
 
 @main

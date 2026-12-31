@@ -28,17 +28,28 @@ import javax.net.ssl.SSLContext
 import javax.net.ssl.X509TrustManager
 
 /**
- * Finds the paired Mac on the Wi-Fi and keeps one connection to it.
- * Everything here runs on the main thread; other threads post to it.
+ * Finds the paired Mac on the Wi-Fi and keeps one connection to it, for as long as the
+ * screen or a call holds it. Everything here runs on the main thread; other threads post to it.
  */
-class MacLink(context: Context, private val onState: (Int) -> Unit) {
+class MacLink private constructor(context: Context) {
+    companion object {
+        private var instance: MacLink? = null
+        fun get(context: Context) = instance ?: MacLink(context.applicationContext).also { instance = it }
+    }
+
+    var onState: (Int) -> Unit = {}
+    var onCommand: (String) -> Unit = {}
+    var state = R.string.pair_title
+        private set
+    private var call: String? = null // told to the Mac again on every connect
+    private val holders = mutableSetOf<Any>()
     private val prefs = context.getSharedPreferences("mac", Context.MODE_PRIVATE)
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var discovery: NsdManager.DiscoveryListener? = null
     private var socket: WebSocket? = null
     private var resolving = false
-    private var running = false
+    private val running get() = holders.isNotEmpty()
     private val found = ArrayDeque<NsdServiceInfo>()
     private val retry = Runnable { restart() }
 
@@ -51,29 +62,45 @@ class MacLink(context: Context, private val onState: (Int) -> Unit) {
 
     val macName: String get() = prefs.getString("name", null).orEmpty()
 
-    fun start() {
-        running = true
-        restart()
+    val paired: Boolean get() = prefs.getString("fp", null) != null
+
+    fun hold(holder: Any) {
+        if (holders.add(holder) && holders.size == 1) restart()
     }
 
-    fun stop() {
-        running = false
-        reset()
+    fun release(holder: Any) {
+        if (holders.remove(holder) && holders.isEmpty()) reset()
+    }
+
+    /** `message` is the current call, as the Mac reads it. */
+    fun report(message: JSONObject) {
+        call = message.toString()
+        if (state == R.string.connected) socket?.send(message.toString())
+    }
+
+    private fun show(new: Int) {
+        state = new
+        onState(new)
     }
 
     private fun reset() {
         main.removeCallbacks(retry)
         discovery?.let { runCatching { nsd.stopServiceDiscovery(it) } }
         discovery = null
-        socket?.cancel()
+        // close() sends what is still queued, such as the end of a call.
+        socket?.let { if (state == R.string.connected) it.close(1000, null) else it.cancel() }
         socket = null
+        if (paired) state = R.string.looking
         found.clear()
     }
 
     private fun restart() {
         reset()
-        if (prefs.getString("fp", null) == null) return onState(R.string.pair_title)
-        onState(R.string.looking)
+        if (!paired) return show(R.string.pair_title)
+        show(R.string.looking)
+        // The last address first: mDNS can be slow with the screen off.
+        val last = prefs.getString("host", null)
+        if (last != null) runCatching { connect(InetAddress.getByName(last), prefs.getInt("port", 0)) }
         val listener = object : NsdManager.DiscoveryListener {
             override fun onServiceFound(service: NsdServiceInfo) { log("found ${service.serviceName}"); main.post { if (discovery === this) { found.add(service); next() } } }
             override fun onServiceLost(service: NsdServiceInfo) {}
@@ -133,10 +160,13 @@ class MacLink(context: Context, private val onState: (Int) -> Unit) {
             override fun onMessage(webSocket: WebSocket, text: String) {
                 main.post {
                     val reply = runCatching { JSONObject(text) }.getOrNull()
-                    if (socket !== webSocket || reply?.optString("type") != "ok") return@post
+                    if (socket !== webSocket || reply == null) return@post
+                    if (reply.optString("type") != "ok") return@post onCommand(reply.optString("type"))
                     main.removeCallbacks(retry)
-                    prefs.edit().remove("token").putString("name", reply.optString("name").take(60)).apply()
-                    onState(R.string.connected)
+                    prefs.edit().remove("token").putString("name", reply.optString("name").take(60))
+                        .putString("host", host.hostAddress).putInt("port", port).apply()
+                    call?.let { webSocket.send(it) }
+                    show(R.string.connected)
                 }
             }
 
@@ -149,7 +179,7 @@ class MacLink(context: Context, private val onState: (Int) -> Unit) {
         main.post {
             if (socket !== webSocket) return@post
             socket = null
-            onState(R.string.looking)
+            show(R.string.looking)
             main.removeCallbacks(retry)
             main.postDelayed(retry, 3_000)
             next()
