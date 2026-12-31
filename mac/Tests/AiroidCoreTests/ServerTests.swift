@@ -1,5 +1,6 @@
 import Foundation
 import Testing
+import os
 @testable import AiroidCore
 
 /// A stand-in phone: pins the Mac's certificate, shows its own, says hello.
@@ -205,4 +206,21 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     try await socket.send(.string(#"{"type":"file-end","id":"1"}"#))
     while box.state.transfers.first?.state != .finished { try await Task.sleep(for: .milliseconds(20)) }
     #expect(try Data(contentsOf: inbox.appending(path: "a.bin")) == data)
+}
+
+@Test(.timeLimit(.minutes(1))) func textFromThePhoneReachesTheClipboard() async throws {
+    let box = Box(), copied = OSAllocatedUnfairLock(initialState: [String]())
+    let server = try Server(folder: folder(), onClipboard: { text in copied.withLock { $0.append(text) } }) { box.state = $0 }
+    try server.start(advertise: false)
+    defer { server.stop() }
+    while box.state.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: try #require(query.first { $0.name == "fp" }?.value))
+    let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
+
+    try await socket.send(.string(#"{"type":"clipboard","text":""}"#))  // nothing: keep the Mac's
+    try await socket.send(.string(#"{"type":"clipboard","text":"नमस्ते\nhttps://example.com"}"#))
+    while copied.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(copied.withLock { $0 } == ["नमस्ते\nhttps://example.com"])
 }

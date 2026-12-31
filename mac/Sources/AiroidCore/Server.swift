@@ -27,6 +27,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private let queue = DispatchQueue(label: "airoid.server")
     private let identity: Identity
     private let onChange: @Sendable (State) -> Void
+    private let onClipboard: @Sendable (String) -> Void  // text the phone's user sent over
     private var pairing: Pairing
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
@@ -54,7 +55,9 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var advertise = true
 
     public init(folder: URL, downloads: URL = .downloadsDirectory,
+                onClipboard: @escaping @Sendable (String) -> Void = { _ in },
                 onChange: @escaping @Sendable (State) -> Void) throws {
+        self.onClipboard = onClipboard
         self.downloads = downloads
         identity = try Identity.loadOrCreate(in: folder)
         pairing = Pairing(folder: folder)
@@ -248,6 +251,10 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
 
     private func handle(_ message: [String: String]) {
         if message["type"] == "contacts" { return add(contacts: message) }
+        if message["type"] == "clipboard" {
+            if let text = message["text"], !text.isEmpty { onClipboard(text) }
+            return
+        }
         if message["type"] == "chunk" || message["type"]?.hasPrefix("file") == true { return files.handle(message) }
         guard message["type"] == "call" else { return }
         if dialling != nil {

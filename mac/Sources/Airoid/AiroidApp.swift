@@ -16,7 +16,12 @@ final class Model {
     init() {
         AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
         do {
-            let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid")) { [weak self] state in
+            let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid"), onClipboard: { text in
+                Task { @MainActor in
+                    NSPasteboard.general.clearContents()
+                    NSPasteboard.general.setString(text, forType: .string)
+                }
+            }) { [weak self] state in
                 Task { @MainActor in
                     guard let self else { return }
                     self.state = state

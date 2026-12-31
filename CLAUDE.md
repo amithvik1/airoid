@@ -106,6 +106,9 @@ mic picker, Mac<->phone audio switch button.
 `Files.kt`. 32 KB pieces; the Mac accepts 128 KB messages because JSON escaping can double a piece.
 Mac saves to Downloads (quarantined), phone to Downloads/Airoid. Folders and resuming are not supported.
 
+**Clipboard** is phone -> Mac only (owner's choice), always on a tap: `Clip.kt` (selection menu, share,
+Quick Settings tile, app menu). Android hides the clipboard from background apps.
+
 **Audio rule:** voice follows where the call was answered. Answered on Mac: Mac.
 Answered on phone: phone or earbuds.
 

@@ -11,6 +11,9 @@ fun toneKey(digit: String): Char? = digit.singleOrNull()?.takeIf { it in "012345
 fun safeName(name: String): String = name.substringAfterLast('/').substringAfterLast('\\')
     .filterNot { it < ' ' || it == ':' }.trimStart('.', ' ').takeLast(100).ifEmpty { "file" }
 
+/** Text the Mac can take in one message, even if every character needs escaping; else null. */
+fun clipText(text: CharSequence?): String? = text?.toString()?.takeIf { it.isNotEmpty() && it.length <= 20_000 }
+
 /** "name<tab>number" lines, a few hundred to a message: the Mac takes 64 KB at most. */
 fun contactParts(contacts: List<Pair<String, String>>): List<String> {
     fun flat(text: String, most: Int) = text.replace('\t', ' ').replace('\n', ' ').take(most)

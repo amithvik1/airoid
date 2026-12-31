@@ -2,6 +2,9 @@ package dev.airoid.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.StatusBarManager
+import android.content.ComponentName
+import android.graphics.drawable.Icon
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
@@ -122,9 +125,16 @@ class MainActivity : Activity() {
         val connected = link.state == R.string.connected
         fun item(label: Int, action: () -> Unit) = menu.add(label).setOnMenuItemClickListener { action(); true }
         if (connected) item(R.string.send_file, ::pickFiles) else item(R.string.search_again) { link.search() }
+        if (connected) item(R.string.send_clipboard) { startActivity(Intent(this@MainActivity, ClipActivity::class.java)) }
+        if (Build.VERSION.SDK_INT >= 33) item(R.string.add_tile, ::addTile)
         item(if (connected) R.string.pair_other else R.string.scan_new, ::scan)
         show()
     }
+
+    @androidx.annotation.RequiresApi(33)
+    private fun addTile() = getSystemService(StatusBarManager::class.java).requestAddTileService(
+        ComponentName(this, ClipTile::class.java), getString(R.string.send_clipboard),
+        Icon.createWithResource(this, R.drawable.ic_launcher_foreground), mainExecutor) {}
 
     private fun text(size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {
         textSize = size

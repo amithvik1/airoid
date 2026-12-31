@@ -33,6 +33,26 @@
                 <data android:mimeType="*/*" />
             </intent-filter>
         </activity>
+        <!-- Invisible: Android lets only the app in front read the clipboard. -->
+        <activity android:name=".ClipActivity" android:exported="true" android:label="@string/to_mac"
+            android:theme="@android:style/Theme.Translucent.NoTitleBar" android:excludeFromRecents="true" android:taskAffinity="">
+            <intent-filter>
+                <action android:name="android.intent.action.PROCESS_TEXT" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+            <intent-filter>
+                <action android:name="android.intent.action.SEND" />
+                <category android:name="android.intent.category.DEFAULT" />
+                <data android:mimeType="text/plain" />
+            </intent-filter>
+        </activity>
+        <service android:name=".ClipTile" android:exported="true" android:label="@string/send_clipboard"
+            android:icon="@drawable/ic_launcher_foreground" android:permission="android.permission.BIND_QUICK_SETTINGS_TILE">
+            <intent-filter>
+                <action android:name="android.service.quicksettings.action.QS_TILE" />
+            </intent-filter>
+        </service>
         <activity android:name=".ScanActivity" android:screenOrientation="portrait" />
         <service android:name=".CallService" android:foregroundServiceType="connectedDevice" />
         <receiver android:name=".CallReceiver" android:exported="true">

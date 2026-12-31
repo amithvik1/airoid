@@ -12,6 +12,11 @@
     <string name="scan_hint">Hold the code on your Mac inside the frame</string>
     <string name="cancel">Cancel</string>
     <string name="menu">Options</string>
+    <string name="send_clipboard">Send clipboard to Mac</string>
+    <string name="add_tile">Add clipboard button to Quick Settings</string>
+    <string name="to_mac">Copy to Mac</string>
+    <string name="clip_sent">Copied to your Mac</string>
+    <string name="clip_empty">There is no text to send, or it is too long. Send long text as a file.</string>
     <string name="allow_calls">Allow calls to show on your Mac</string>
     <string name="link_channel">Link to your Mac</string>
     <string name="link_notice">Linked to your Mac</string>

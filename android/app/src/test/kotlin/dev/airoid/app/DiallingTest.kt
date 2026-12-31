@@ -26,6 +26,13 @@ class DiallingTest {
         assertEquals("ab.txt", safeName("a\nb.txt"))
     }
 
+    @Test fun onlyTextThatFitsIsSentToTheMac() {
+        assertEquals("hi", clipText("hi"))
+        assertNull(clipText(""))
+        assertNull(clipText(null))
+        assertNull(clipText("a".repeat(20_001)))
+    }
+
     @Test fun onlyDialPadKeysMakeTones() {
         assertEquals('#', toneKey("#"))
         assertNull(toneKey("12"))
