@@ -87,6 +87,64 @@ public class CallTest {
             audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, audio.getStreamMinVolume(AudioManager.STREAM_VOICE_CALL), 0);
     }
 
+    // Which of these silences this phone's own earpiece is found by ear: see run.sh quiet.
+    private static void quiet(AudioManager audio, int way, boolean on) throws Exception {
+        int call = AudioManager.STREAM_VOICE_CALL;
+        if (way == 1) {
+            if (on) audio.setStreamVolume(call, 0, 0);
+        } else if (way == 2) {
+            // Below AudioManager: tell the audio policy that the earpiece is at volume 0.
+            for (Method method : Class.forName("android.media.AudioSystem").getDeclaredMethods()) {
+                if (!method.getName().equals("setStreamVolumeIndexAS")) continue;
+                Class<?>[] types = method.getParameterTypes();
+                Object[] values = new Object[types.length];
+                for (int i = 0; i < types.length; i++) values[i] = types[i] == boolean.class ? on : 0;
+                values[0] = call;
+                if (types.length > 2) {
+                    values[1] = on ? 0 : audio.getStreamVolume(call);
+                    values[types.length - 1] = AudioDeviceInfo.TYPE_BUILTIN_EARPIECE; // the policy's earpiece is also 1
+                }
+                System.err.println("  answered " + method.invoke(null, values));
+                return;
+            }
+            throw new Exception("not on this phone");
+        } else if (way == 3) {
+            Method mute = AudioManager.class.getDeclaredMethod("setMasterMute", boolean.class, int.class);
+            mute.setAccessible(true);
+            mute.invoke(audio, on, 0);
+        } else {
+            audio.setParameters("SET_SPEECH_DL_MUTE=" + (on ? 1 : 0)); // a guess at MediaTek's name for it
+        }
+    }
+
+    private static void tryQuiet(Context context, AudioManager audio) throws Exception {
+        String[] names = {"volume zero", "policy volume zero", "master mute", "driver setting"};
+        AudioRecord record = fromCaller(context);
+        record.startRecording();
+        int volume = audio.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
+        byte[] sound = new byte[640];
+        for (int way = 1; way <= names.length; way++) {
+            System.err.println("WAY " + way + " (" + names[way - 1] + "): listen to the PHONE now");
+            try {
+                quiet(audio, way, true);
+                int peak = 0;
+                for (int total = 0; total < RATE * 2 * 7; ) {
+                    int read = record.read(sound, 0, sound.length);
+                    if (read <= 0) break;
+                    for (int i = 0; i + 1 < read; i += 2) peak = Math.max(peak, Math.abs((short) (sound[i] & 255 | sound[i + 1] << 8)));
+                    total += read;
+                }
+                System.err.println("  the Mac would still hear: " + (peak > 500 ? "yes" : "NO") + " (" + peak + ")");
+            } catch (Exception e) {
+                System.err.println("  refused: " + (e.getCause() != null ? e.getCause() : e));
+            } finally {
+                try { quiet(audio, way, false); } catch (Exception e) { System.err.println("  undo: " + e); }
+                audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, volume, 0);
+            }
+            Thread.sleep(1500);
+        }
+    }
+
     public static void main(String[] args) throws Exception {
         boolean live = args.length > 0 && args[0].equals("live");
         Looper.prepareMainLooper();
@@ -99,6 +157,11 @@ public class CallTest {
         if (audio.getMode() != AudioManager.MODE_IN_CALL) {
             System.err.println("no phone call is active (audio mode " + audio.getMode() + ")");
             System.exit(3);
+        }
+
+        if (args.length > 0 && args[0].equals("quiet")) {
+            tryQuiet(context, audio);
+            System.exit(0);
         }
 
         AudioDeviceInfo line = null;

@@ -1,6 +1,7 @@
 #!/bin/sh
 # Call audio test over adb. Start a phone call first, then: sh spike/calltest/run.sh
 # `sh spike/calltest/run.sh build` only compiles.
+# `sh spike/calltest/run.sh quiet` tries ways to silence the phone's own earpiece during a call.
 # `sh spike/calltest/run.sh ways` says a different number to the caller with each of the three methods.
 set -e
 cd "$(dirname "$0")"
@@ -11,6 +12,13 @@ rm -rf build && mkdir -p build/classes
 javac --release 17 -nowarn -cp "$jar" -d build/classes CallTest.java
 "$sdk/build-tools/34.0.0/d8" --min-api 31 --lib "$jar" --output build/calltest.jar build/classes/*.class
 [ "$1" = build ] && exit 0
+
+if [ "$1" = quiet ]; then
+    adb push build/calltest.jar /data/local/tmp/airoid-calltest.jar >/dev/null
+    echo "Keep the other person talking and hold this phone to your ear."
+    adb shell -T CLASSPATH=/data/local/tmp/airoid-calltest.jar app_process / CallTest quiet </dev/null
+    exit 0
+fi
 
 # readframes: the sentence without the wav header
 speak() {
