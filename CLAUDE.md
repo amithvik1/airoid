@@ -95,9 +95,11 @@ phone. Contacts and everything else need Wi-Fi.
 - Dial from the Mac by number or contact search.
 - Audio uses the Mac's system default mic and speaker.
 
-Added since: mute, a Speaker button (forces the Mac's own speakers over headphones), ringtone
-choice including none. Not yet: in-call keypad (DTMF), hold, call history, mic picker,
-Mac<->phone audio switch button.
+Added since at the owner's request: mute, ringtone choice including none, keypad tones in a call
+(`CallMuter`), and Recents, which the Mac records itself from the calls it sees (`recents.json`; not
+the phone's call log). Contacts are merged by name, numbers matched on their last 10 digits
+(`People.swift`). No speaker button: call sound follows the Mac's system output. Not yet: hold,
+mic picker, Mac<->phone audio switch button.
 
 **Audio rule:** voice follows where the call was answered. Answered on Mac: Mac.
 Answered on phone: phone or earbuds.
