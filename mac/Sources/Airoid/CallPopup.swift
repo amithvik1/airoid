@@ -72,7 +72,7 @@ private struct CallView: View {
             banner(call)
             if keypad, call?.answered != nil {
                 Text(typed.isEmpty ? " " : typed).font(.system(.title3, design: .rounded)).lineLimit(1).truncationMode(.head)
-                KeyGrid(size: 48) { typed += $0; model.tone($0) }
+                KeyGrid(size: 48, system: true) { typed += $0; model.tone($0) }
             }
         }
         .padding(14)
@@ -84,7 +84,7 @@ private struct CallView: View {
 
     private func banner(_ call: Server.Call?) -> some View {
         HStack(spacing: 12) {
-            Avatar(name: call?.name ?? "", size: 44)
+            Avatar(name: call?.name ?? "", size: 44, system: true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title(call)).font(.headline).lineLimit(1)
                 Group {
@@ -100,23 +100,14 @@ private struct CallView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if call?.answered != nil {
-                round("mic.slash.fill", model.muted ? "Unmute" : "Mute", on: model.muted) { model.muted.toggle() }
-                round("circle.grid.3x3.fill", keypad ? "Hide keypad" : "Keypad", on: keypad) { keypad.toggle() }
+                round("mic.slash.fill", model.muted ? Color.accentColor : Color.gray, model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
+                round("circle.grid.3x3.fill", keypad ? Color.accentColor : Color.gray,
+                      keypad ? "Hide keypad" : "Keypad") { keypad.toggle() }
             }
             let ringing = call?.answered == nil && call?.outgoing != true
-            CircleButton(symbol: "phone.down.fill", label: ringing ? "Decline" : "Hang up", size: 40,
-                         fill: AnyShapeStyle(Color.danger), ink: .onTeal) { model.end() }
-            if ringing {
-                CircleButton(symbol: "phone.fill", label: "Answer", size: 40, fill: AnyShapeStyle(.signal), ink: .onTeal) {
-                    model.answer()
-                }
-            }
+            round("phone.down.fill", Color.red, ringing ? "Decline" : "Hang up") { model.end() }
+            if ringing { round("phone.fill", Color.green, "Answer") { model.answer() } }
         }
-    }
-
-    private func round(_ symbol: String, _ label: String, on: Bool, action: @escaping () -> Void) -> some View {
-        CircleButton(symbol: symbol, label: label, size: 40, fill: AnyShapeStyle(on ? Color.teal : Color.raised),
-                     ink: on ? .onTeal : .ink, action: action)
     }
 
     private func title(_ call: Server.Call?) -> String {
@@ -124,14 +115,24 @@ private struct CallView: View {
         if !call.name.isEmpty { return call.name }
         return call.number.isEmpty ? "Unknown caller" : call.number
     }
+
+    private func round(_ symbol: String, _ color: Color, _ label: String, action: @escaping () -> Void) -> some View {
+        Button(action: action) {
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 40, height: 40).background(color, in: Circle()).contentShape(Circle())
+        }
+        .buttonStyle(.plain).accessibilityLabel(label).help(label)
+    }
 }
 
 private struct BannerBackground: ViewModifier {
     func body(content: Content) -> some View {
-        content.foregroundStyle(Color.ink)
-            .background(Color.ground, in: RoundedRectangle(cornerRadius: 24))
-            .overlay(RoundedRectangle(cornerRadius: 24).stroke(Color.line))
-            .shadow(color: .black.opacity(0.4), radius: 10, y: 4)
-            .environment(\.colorScheme, .dark)
+        if #available(macOS 26, *) {
+            content.glassEffect(.regular, in: .rect(cornerRadius: 24))
+        } else {
+            content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+                .materialActiveAppearance(.active)
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+        }
     }
 }

@@ -7,6 +7,9 @@ public final class EchoCanceller {  // not thread safe
     private let echo = speex_echo_state_init(160, 4096)!  // covers 256 ms of speaker delay and room
     private let cleanup = speex_preprocess_state_init(160, 16000)!
     private var played: [Int16] = [], mic: [Int16] = []
+    /// Speaker samples thrown away or made up to stay level with the mic. Both should stay near zero:
+    /// each one moves what the filter has learnt out of place.
+    public private(set) var trimmed = 0, missing = 0
 
     public init() {
         var rate: Int32 = 16000, noise: Int32 = 0, quiet: Int32 = -60, talking: Int32 = -30  // dB
@@ -28,7 +31,10 @@ public final class EchoCanceller {  // not thread safe
     public func play(_ samples: [Int16]) {
         played += samples
         // Older than the filter reaches would never match: keep at most 100 ms.
-        if played.count > 1600 { played.removeFirst(played.count - 1600) }
+        if played.count > 1600 {
+            trimmed += played.count - 1600
+            played.removeFirst(played.count - 1600)
+        }
     }
 
     /// Mic sound in, the same without the speaker's sound out, in whole 10 ms pieces.
@@ -40,6 +46,7 @@ public final class EchoCanceller {  // not thread safe
             mic.removeFirst(Self.frame)
             var far = Array(played.prefix(Self.frame))
             played.removeFirst(far.count)
+            missing += Self.frame - far.count
             far += repeatElement(0, count: Self.frame - far.count)
             var result = [Int16](repeating: 0, count: Self.frame)
             speex_echo_cancellation(echo, &near, &far, &result)

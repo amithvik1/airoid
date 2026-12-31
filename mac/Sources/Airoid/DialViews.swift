@@ -5,6 +5,7 @@ import SwiftUI
 struct Avatar: View {
     let name: String
     var size: CGFloat = 32
+    var system = false  // as macOS draws it, for the call banner
 
     var body: some View {
         let initials = name.split(separator: " ").prefix(2).compactMap(\.first).filter(\.isLetter)
@@ -15,9 +16,9 @@ struct Avatar: View {
                 Text(String(initials).uppercased()).font(.system(size: size * 0.36, weight: .semibold, design: .rounded))
             }
         }
-        .foregroundStyle(Color.teal)
+        .foregroundStyle(system ? .white : Color.teal)
         .frame(width: size, height: size)
-        .background(Color.raised, in: Circle())
+        .background(system ? AnyShapeStyle(Color.gray.gradient) : AnyShapeStyle(Color.raised), in: Circle())
         .accessibilityHidden(true)
     }
 }
@@ -25,6 +26,7 @@ struct Avatar: View {
 /// The twelve keys, for dialling and for menus during a call.
 struct KeyGrid: View {
     var size: CGFloat = 64
+    var system = false
     let press: (String) -> Void
 
     private static let keys = [("1", ""), ("2", "ABC"), ("3", "DEF"), ("4", "GHI"), ("5", "JKL"), ("6", "MNO"),
@@ -40,19 +42,23 @@ struct KeyGrid: View {
                             Text(letters).font(.system(size: 9, weight: .semibold)).tracking(1.5).foregroundStyle(Color.muted)
                         }
                     }
-                    .foregroundStyle(Color.ink)
+                    .foregroundStyle(system ? Color.primary : Color.ink)
                     .frame(width: size, height: size)
                 }
-                .buttonStyle(KeyStyle())
+                .buttonStyle(KeyStyle(system: system))
             }
         }
     }
 }
 
 private struct KeyStyle: ButtonStyle {
+    let system: Bool
+
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
-            .background(configuration.isPressed ? Color.teal.opacity(0.28) : Color.raised.opacity(0.6), in: Circle())
+            .background(system ? AnyShapeStyle(Color.primary.opacity(configuration.isPressed ? 0.3 : 0.1))
+                               : AnyShapeStyle(configuration.isPressed ? Color.teal.opacity(0.28) : Color.raised.opacity(0.6)),
+                        in: Circle())
             .contentShape(Circle())
     }
 }

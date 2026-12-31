@@ -41,6 +41,9 @@ public final class VoiceIO: @unchecked Sendable {
         self.onMic = onMic
     }
 
+    /// How often the speaker's sound has had to be cut or filled for the echo canceller.
+    public var slips: (trimmed: Int, missing: Int) { state.withLockUnchecked { ($0.echo.trimmed, $0.echo.missing) } }
+
     /// The caller's voice.
     public func receive(_ samples: [Int16]) {
         state.withLockUnchecked { $0.playback.add(samples) }

@@ -16,6 +16,7 @@ import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
 
@@ -27,15 +28,22 @@ class MainActivity : Activity() {
     private lateinit var detail: TextView
     private lateinit var button: Button
     private lateinit var access: TextView
-    private lateinit var rescan: TextView
-    private lateinit var files: TextView
+    private lateinit var menu: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
         val header = LinearLayout(this).apply {
             gravity = Gravity.CENTER_VERTICAL
             addView(ImageView(context).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(32), dp(32)))
-            addView(text(16f, R.color.text, bold = true).apply { setText(R.string.app_name); setPadding(dp(10), 0, 0, 0) })
+            addView(text(16f, R.color.text, bold = true).apply { setText(R.string.app_name); setPadding(dp(10), 0, 0, 0) },
+                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            menu = text(24f, R.color.teal, bold = true).apply {
+                text = "\u22EE"
+                contentDescription = getString(R.string.menu)
+                gravity = Gravity.CENTER
+                setOnClickListener { showMenu(it) }
+            }
+            addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)))
         }
         wave = WaveView(this)
         title = text(20f, R.color.text, bold = true)
@@ -53,24 +61,16 @@ class MainActivity : Activity() {
             setPadding(0, dp(16), 0, dp(16))
             setOnClickListener { allowCalls() }
         }
-        rescan = text(14f, R.color.muted).apply {
-            setText(R.string.scan_new)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(16), 0, 0)
-            setOnClickListener { scan() }
-        }
-        files = text(14f, R.color.teal, bold = true).apply {
-            setText(R.string.send_file)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(16), 0, dp(16))
-            setOnClickListener { pickFiles() }
-        }
         button = Button(this).apply {
+            setText(R.string.scan)
+            setTextColor(getColor(R.color.on_signal))
+            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(getColor(R.color.teal), getColor(R.color.blue)))
+                .apply { cornerRadius = dp(26).toFloat() }
             isAllCaps = false
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             stateListAnimator = null
-            setOnClickListener { if (link.state == R.string.looking) link.search() else scan() }
+            setOnClickListener { scan() }
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -79,9 +79,7 @@ class MainActivity : Activity() {
             addView(header)
             addView(center, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(access)
-            addView(files)
             addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
-            addView(rescan)
         })
         link = MacLink.get(this)
         if (savedInstanceState == null) share(intent)
@@ -115,17 +113,17 @@ class MainActivity : Activity() {
             else -> getString(R.string.looking_detail)
         }
         access.visibility = if (!unpaired && (missing().isNotEmpty() || !unrestricted())) View.VISIBLE else View.GONE
-        files.visibility = if (connected) View.VISIBLE else View.GONE
-        rescan.visibility = if (connected || unpaired) View.GONE else View.VISIBLE
-        button.setText(if (connected) R.string.pair_other else if (unpaired) R.string.scan else R.string.search_again)
-        button.setTextColor(getColor(if (connected) R.color.muted else if (unpaired) R.color.on_signal else R.color.text))
-        button.background = GradientDrawable().apply {
-            cornerRadius = dp(26).toFloat()
-            when {
-                unpaired -> { orientation = GradientDrawable.Orientation.TL_BR; colors = intArrayOf(getColor(R.color.teal), getColor(R.color.blue)) }
-                else -> setColor(getColor(if (connected) R.color.surface else R.color.raised))
-            }
-        }
+        // Everything else is in the menu; only the first pairing needs a button of its own.
+        menu.visibility = if (unpaired) View.GONE else View.VISIBLE
+        button.visibility = if (unpaired) View.VISIBLE else View.GONE
+    }
+
+    private fun showMenu(anchor: View) = PopupMenu(this, anchor).run {
+        val connected = link.state == R.string.connected
+        fun item(label: Int, action: () -> Unit) = menu.add(label).setOnMenuItemClickListener { action(); true }
+        if (connected) item(R.string.send_file, ::pickFiles) else item(R.string.search_again) { link.search() }
+        item(if (connected) R.string.pair_other else R.string.scan_new, ::scan)
+        show()
     }
 
     private fun text(size: Float, color: Int, bold: Boolean = false) = TextView(this).apply {

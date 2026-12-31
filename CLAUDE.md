@@ -39,6 +39,9 @@ its denoise flag on (noise suppression is set to 0 dB); off, the caller heard a 
 the caller talks (the user's loudness jumped) or Apple voice processing (sounded bad, swallowed the
 first words). The mic is read through `AVAudioSinkNode`: a tap delivers 100 ms lumps.
 The phone helper's report for the last call is in `~/Library/Application Support/Airoid/call.log`.
+Next to it, `levels.log` keeps mic, sent and caller loudness every 10 s of each call, for complaints
+such as "it got worse after three minutes" (seen 2026-12-31, cause not found: phone stayed muted, its
+route unchanged, nothing dropped on the link; mic and speaker clocks do not drift). No sound is kept.
 For audio bugs, check AndroMac first. **Never place calls from the owner's phone to test.**
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).
@@ -135,7 +138,7 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 - On the owner's Wi-Fi the phone's broadcasts do not reach the Mac (mDNS and ARP fail) until the
   Mac sends to the phone, so the Mac nudges the phone's last address and listens on port 47653.
 - Phone logs: `adb logcat -s Airoid`
-- UI: dark only, black with teal, as on the phone and in `docs/design/ui.html`; own controls, not stock
+- UI: dark only (except the call banner, which looks like macOS's own), black with teal, as on the phone and in `docs/design/ui.html`; own controls, not stock
   macOS ones (owner's choice 2026-12-31, after rejecting the standard macOS look). Tokens: `Theme.swift`
 - Android: `cd android && ./gradlew testDebugUnitTest assembleDebug` (needs `local.properties` with `sdk.dir`)
 

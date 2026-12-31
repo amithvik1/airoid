@@ -42,6 +42,14 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         if AudioObjectSetPropertyData(device, &address, 0, nil, size, &wanted) == noErr { micVolume = (device, volume) }
     }
 
+    private func micSetting() -> String {
+        var address = property(kAudioDevicePropertyVolumeScalar, scope: kAudioDevicePropertyScopeInput)
+        var volume = Float32(0), size = UInt32(MemoryLayout<Float32>.size)
+        guard let device = defaultDevice(kAudioHardwarePropertyDefaultInputDevice),
+              AudioObjectGetPropertyData(device, &address, 0, nil, &size, &volume) == noErr else { return "?" }
+        return String(format: "%.2f", volume)
+    }
+
     private func restoreMicVolume() {
         guard var (device, volume) = micVolume else { return }
         var address = property(kAudioDevicePropertyVolumeScalar, scope: kAudioDevicePropertyScopeInput)
@@ -100,12 +108,28 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         let rest = OSAllocatedUnfairLock(initialState: Data())
         let speaker = toPhone.fileHandleForWriting
         let muted = muted
-        let voice = VoiceIO { _, clean in
+        // How loud each ten seconds were, for calls that turn bad part way. Kept across calls.
+        let history = URL.applicationSupportDirectory.appending(path: "Airoid/levels.log")
+        if (try? history.resourceValues(forKeys: [.fileSizeKey]).fileSize) ?? 0 > 200_000
+            || !FileManager.default.fileExists(atPath: history.path) {
+            FileManager.default.createFile(atPath: history.path, contents: nil)
+        }
+        let record = try? FileHandle(forWritingTo: history)
+        _ = try? record?.seekToEnd()
+        try? record?.write(contentsOf: Data("call at \(Date().formatted())\n".utf8))
+        let levels = OSAllocatedUnfairLock(initialState: Levels())
+        let voice = VoiceIO { [weak self] raw, clean in
             // Sound sent before the helper reads would queue up and stay as delay.
             guard ready.withLock({ $0 }) else { return }
             let silent = muted.withLock { $0 }
             let samples = silent ? [Int16](repeating: 0, count: clean.count) : clean
             try? speaker.write(contentsOf: samples.withUnsafeBufferPointer { Data(buffer: $0) })
+            guard let line = levels.withLock({ $0.add(mic: raw, sent: samples) }) else { return }
+            self?.queue.async {
+                guard let self, let slips = self.voice?.slips else { return }
+                let note = "\(line), mic setting \(self.micSetting()), speaker cut \(slips.trimmed), filled \(slips.missing)\n"
+                try? record?.write(contentsOf: Data(note.utf8))
+            }
         }
         let onLive = onLive
         fromPhone.fileHandleForReading.readabilityHandler = { handle in
@@ -119,6 +143,7 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
                 rest = Data(rest.dropFirst(count * 2))
                 return samples
             }
+            levels.withLock { $0.add(caller: samples) }
             voice.receive(samples)
         }
         // What the phone helper reports, kept for the last call: the place to look when it sounds wrong.
