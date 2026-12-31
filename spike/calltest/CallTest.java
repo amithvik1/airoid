@@ -83,16 +83,23 @@ public class CallTest {
     // The volume to give back, kept on disk: adb dropping ends this program before it can restore.
     private static final java.io.File SAVED = new java.io.File("/data/local/tmp/airoid-call-volume");
 
-    // The caller is heard on the Mac alone. On the realme (MediaTek) muting the stream leaves the
-    // earpiece playing; volume 0, which the shell may set, does not.
+    // The caller is heard on the Mac alone. Muting the stream does nothing on the realme, so two things:
+    // the lowest call volume (0 is raised to 1), and the speaker mute Google's dialer uses.
     private static int silence(AudioManager audio) {
         int volume = audio.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
         try {
-            if (volume == 0 && SAVED.exists()) volume = Integer.parseInt(new String(java.nio.file.Files.readAllBytes(SAVED.toPath())));
+            if (volume <= 1 && SAVED.exists()) volume = Integer.parseInt(new String(java.nio.file.Files.readAllBytes(SAVED.toPath())));
             else java.nio.file.Files.write(SAVED.toPath(), Integer.toString(volume).getBytes());
         } catch (Exception e) { System.err.println("keeping the call volume: " + e); }
         audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, 0, 0);
+        audio.setParameters("device_mute=true;direction=rx");
         return volume;
+    }
+
+    private static void restore(AudioManager audio, int volume) {
+        audio.setParameters("device_mute=false;direction=rx");
+        audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, volume, 0);
+        SAVED.delete();
     }
 
     public static void main(String[] args) throws Exception {
@@ -167,10 +174,7 @@ public class CallTest {
             if (speaking != null && !live) speaking.join(8000);
         } finally {
             audio.setMicrophoneMute(wasMuted);
-            if (volume > 0) {
-                audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, volume, 0);
-                SAVED.delete();
-            }
+            if (live) restore(audio, volume);
         }
         System.exit(0);
     }

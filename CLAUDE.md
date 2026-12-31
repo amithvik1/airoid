@@ -24,7 +24,9 @@ late audio is dropped. Mac-to-caller works with methods 1 and 2 (`spike/calltest
 (`setCallRedirectionMode`) is accepted but **silent**, and code cannot detect that, so other
 phones may need a test call to pick a method. Live two-way audio works with method 1: clear,
 good delay. The app must also silence the phone's own call sound while the call is on the Mac
-(the spike does not). For audio bugs, check AndroMac first.
+(the spike does not). On the realme, stream mute does nothing and volume 0 becomes 1 (still
+audible); the helper now also sets `device_mute=true;direction=rx` (unconfirmed by ear).
+For audio bugs, check AndroMac first. **Never place calls from the owner's phone to test.**
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).
 On macOS 26+ it carries call audio over Wi-Fi through adb (`macos/CallLine/CallLine.java`);
