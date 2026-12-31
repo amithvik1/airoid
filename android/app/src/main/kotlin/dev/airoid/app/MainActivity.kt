@@ -28,6 +28,7 @@ class MainActivity : Activity() {
     private lateinit var button: Button
     private lateinit var access: TextView
     private lateinit var rescan: TextView
+    private lateinit var files: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -58,6 +59,12 @@ class MainActivity : Activity() {
             setPadding(0, dp(16), 0, 0)
             setOnClickListener { scan() }
         }
+        files = text(14f, R.color.teal, bold = true).apply {
+            setText(R.string.send_file)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, dp(16))
+            setOnClickListener { pickFiles() }
+        }
         button = Button(this).apply {
             isAllCaps = false
             textSize = 15f
@@ -72,11 +79,30 @@ class MainActivity : Activity() {
             addView(header)
             addView(center, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(access)
+            addView(files)
             addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
             addView(rescan)
         })
         link = MacLink.get(this)
+        if (savedInstanceState == null) share(intent)
     }
+
+    /** Files handed over by another app's share menu. */
+    @Suppress("DEPRECATION") // the typed replacements need API 33
+    private fun share(intent: Intent) {
+        val uris = when (intent.action) {
+            Intent.ACTION_SEND -> listOfNotNull(intent.getParcelableExtra<Uri>(Intent.EXTRA_STREAM))
+            Intent.ACTION_SEND_MULTIPLE -> intent.getParcelableArrayListExtra<Uri>(Intent.EXTRA_STREAM).orEmpty()
+            else -> return
+        }
+        if (uris.isEmpty() || !link.paired) return Toast.makeText(this, R.string.file_no_mac, Toast.LENGTH_LONG).show()
+        CallService.start(this)
+        Files.send(this, uris)
+    }
+
+    private fun pickFiles() = startActivityForResult(
+        Intent(Intent.ACTION_OPEN_DOCUMENT).setType("*/*").addCategory(Intent.CATEGORY_OPENABLE)
+            .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 3)
 
     private fun show(state: Int) {
         val connected = state == R.string.connected
@@ -89,6 +115,7 @@ class MainActivity : Activity() {
             else -> getString(R.string.looking_detail)
         }
         access.visibility = if (!unpaired && (missing().isNotEmpty() || !unrestricted())) View.VISIBLE else View.GONE
+        files.visibility = if (connected) View.VISIBLE else View.GONE
         rescan.visibility = if (connected || unpaired) View.GONE else View.VISIBLE
         button.setText(if (connected) R.string.pair_other else if (unpaired) R.string.scan else R.string.search_again)
         button.setTextColor(getColor(if (connected) R.color.muted else if (unpaired) R.color.on_signal else R.color.text))
@@ -161,6 +188,11 @@ class MainActivity : Activity() {
     @Deprecated("Fine for a plain Activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 3) {
+            val clip = data?.clipData
+            val uris = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data?.data)
+            return Files.send(this, uris)
+        }
         val text = data?.getStringExtra("text") ?: return
         val code = PairingCode.parse(text)
         if (code != null) {

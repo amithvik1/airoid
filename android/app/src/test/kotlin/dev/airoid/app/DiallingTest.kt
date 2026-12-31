@@ -20,6 +20,12 @@ class DiallingTest {
         assertEquals(listOf(""), contactParts(emptyList()))
     }
 
+    @Test fun fileNamesStayInTheFolder() {
+        assertEquals("passwd", safeName("../../etc/passwd"))
+        assertEquals("file", safeName(".."))
+        assertEquals("ab.txt", safeName("a\nb.txt"))
+    }
+
     @Test fun onlyDialPadKeysMakeTones() {
         assertEquals('#', toneKey("#"))
         assertNull(toneKey("12"))

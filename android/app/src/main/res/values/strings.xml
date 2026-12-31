@@ -15,4 +15,12 @@
     <string name="link_channel">Link to your Mac</string>
     <string name="link_notice">Linked to your Mac</string>
     <string name="search_again">Search again</string>
+    <string name="send_file">Send files to your Mac</string>
+    <string name="file_sending">Sending %1$s</string>
+    <string name="file_sent">%1$s is in your Mac\'s Downloads</string>
+    <string name="file_not_sent">Could not send %1$s</string>
+    <string name="file_received">%1$s saved to Downloads/Airoid</string>
+    <string name="file_not_received">Could not save the file from your Mac</string>
+    <string name="file_unreadable">That file cannot be read</string>
+    <string name="file_no_mac">Not connected to your Mac</string>
 </resources>

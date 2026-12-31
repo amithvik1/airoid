@@ -7,6 +7,10 @@ fun dialable(number: String): String? = number.filterNot { it in " -().\u00a0" }
 /** The one dial pad key in `digit`, or null. */
 fun toneKey(digit: String): Char? = digit.singleOrNull()?.takeIf { it in "0123456789*#" }
 
+/** A name that stays in the folder it is saved to. */
+fun safeName(name: String): String = name.substringAfterLast('/').substringAfterLast('\\')
+    .filterNot { it < ' ' || it == ':' }.trimStart('.', ' ').takeLast(100).ifEmpty { "file" }
+
 /** "name<tab>number" lines, a few hundred to a message: the Mac takes 64 KB at most. */
 fun contactParts(contacts: List<Pair<String, String>>): List<String> {
     fun flat(text: String, most: Int) = text.replace('\t', ' ').replace('\n', ' ').take(most)

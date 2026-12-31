@@ -12,6 +12,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var call: Call?           // what the popup shows
         public var contacts: [Contact] = []
         public var recents: [Recent] = []  // newest first
+        public var transfers: [Transfer] = []  // newest first
         public var dialProblem: String?
         public init() {}
     }
@@ -40,13 +41,21 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var recents: [Recent] = []
     private var current: Recent?  // the call to add to `recents` once it ends
     private let recentsFile: URL
+    private let downloads: URL
+    private lazy var files = FileShare(folder: downloads, queue: queue, send: { [weak self] message, done in
+        guard let self, let phone = self.phone else { return false }
+        self.send(message, on: phone, done: done)
+        return true
+    }, changed: { [weak self] in self?.publish() })
     private var dialProblem: String?
     private var dialling: UUID?  // a dial the phone has not confirmed yet
     private let addressFile: URL  // the phone's last IP address
     private var waiting: DispatchSourceTimer?
     private var advertise = true
 
-    public init(folder: URL, onChange: @escaping @Sendable (State) -> Void) throws {
+    public init(folder: URL, downloads: URL = .downloadsDirectory,
+                onChange: @escaping @Sendable (State) -> Void) throws {
+        self.downloads = downloads
         identity = try Identity.loadOrCreate(in: folder)
         pairing = Pairing(folder: folder)
         addressFile = folder.appending(path: "phone-address.txt")
@@ -73,7 +82,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         let parameters = NWParameters(tls: tls, tcp: tcp)
         let socket = NWProtocolWebSocket.Options()
         socket.autoReplyPing = true
-        socket.maximumMessageSize = 64 * 1024
+        socket.maximumMessageSize = 128 * 1024  // a file piece can be 90 KB once escaped
         parameters.defaultProtocolStack.applicationProtocols.insert(socket, at: 0)
 
         parameters.allowLocalEndpointReuse = true
@@ -206,6 +215,15 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
 
     private func name(of number: String) -> String { names[Self.numberKey(number)] ?? "" }
 
+    /// Sends files to the phone's Downloads.
+    public func send(files urls: [URL]) {
+        queue.async { self.files.send(urls) }
+    }
+
+    public func clearTransfers() {
+        queue.async { self.files.clear() }
+    }
+
     public func requestContacts() {
         queue.async {
             if let phone = self.phone { self.send(["type": "contacts"], on: phone) }
@@ -230,6 +248,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
 
     private func handle(_ message: [String: String]) {
         if message["type"] == "contacts" { return add(contacts: message) }
+        if message["type"] == "chunk" || message["type"]?.hasPrefix("file") == true { return files.handle(message) }
         guard message["type"] == "call" else { return }
         if dialling != nil {
             if message["state"] == "idle", message["failed"] != nil { return dialFailed() }
@@ -292,7 +311,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             case .failed, .waiting: connection.cancel()
             case .cancelled:
                 self.connections[id] = nil
-                if self.phone === connection { self.phone = nil; self.call = nil; self.finishCall(); self.publish() }
+                if self.phone === connection { self.phone = nil; self.call = nil; self.finishCall(); self.files.disconnected(); self.publish() }
             default: break
             }
         }
@@ -311,6 +330,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
                   (try? self.pairing.admit(fingerprint: fingerprint, token: message["token"])) == true
             else { return connection.cancel() }
             self.phone?.cancel()
+            self.files.disconnected()  // half a file does not carry over to a new connection
             self.phone = connection
             if case .hostPort(let host, _) = connection.currentPath?.remoteEndpoint {
                 try? "\(host)".write(to: self.addressFile, atomically: true, encoding: .utf8)
@@ -333,9 +353,11 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
-    private func send(_ message: [String: String], on connection: NWConnection) {
+    private func send(_ message: [String: String], on connection: NWConnection,
+                      done: (@Sendable (Bool) -> Void)? = nil) {
         let context = NWConnection.ContentContext(identifier: "json", metadata: [NWProtocolWebSocket.Metadata(opcode: .text)])
-        connection.send(content: try? JSONEncoder().encode(message), contentContext: context, completion: .idempotent)
+        connection.send(content: try? JSONEncoder().encode(message), contentContext: context,
+                        completion: done.map { done in .contentProcessed { done($0 == nil) } } ?? .idempotent)
     }
 
     private func publish() {
@@ -351,6 +373,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         // A number dialled or received without a name gets the contact's.
         if let call, call.name.isEmpty { state.call?.name = name(of: call.number) }
         state.contacts = contacts
+        state.transfers = files.transfers
         state.recents = recents.map { recent in
             var recent = recent
             if recent.name.isEmpty { recent.name = name(of: recent.number) }

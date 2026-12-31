@@ -42,7 +42,7 @@ class MacLink private constructor(context: Context) {
 
     var onState: (Int) -> Unit = {}
     var onCommand: (JSONObject) -> Unit = {}
-    var state = R.string.pair_title
+    @Volatile var state = R.string.pair_title
         private set
     private var call: String? = null // told to the Mac again on every connect
     private val holders = mutableSetOf<Any>()
@@ -50,7 +50,7 @@ class MacLink private constructor(context: Context) {
     private val nsd = context.getSystemService(NsdManager::class.java)
     private val main = Handler(Looper.getMainLooper())
     private var discovery: NsdManager.DiscoveryListener? = null
-    private var socket: WebSocket? = null
+    @Volatile private var socket: WebSocket? = null
     private var resolving = false
     private var guessing = false // trying the last address, which discovery may overrule
     private val running get() = holders.isNotEmpty()
@@ -88,6 +88,9 @@ class MacLink private constructor(context: Context) {
     fun send(message: JSONObject) {
         if (state == R.string.connected) socket?.send(message.toString())
     }
+
+    /** The socket to the Mac, or null without one. Safe to use from any thread. */
+    fun pipe(): WebSocket? = socket?.takeIf { state == R.string.connected }
 
     fun search() {
         wait = FIRST_WAIT
@@ -210,6 +213,7 @@ class MacLink private constructor(context: Context) {
             if (socket !== webSocket) return@post
             socket = null
             guessing = false
+            onCommand(JSONObject().put("type", "disconnected"))
             // Without the Mac the phone's own mic must work again.
             onCommand(JSONObject().put("type", "mute"))
             show(R.string.looking)

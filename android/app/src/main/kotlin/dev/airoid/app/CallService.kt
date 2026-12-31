@@ -83,6 +83,7 @@ class CallService : Service() {
 
     override fun onDestroy() {
         link.onCommand = {}
+        Files.disconnected(this)
         link.release(this)
         super.onDestroy()
     }
@@ -97,6 +98,8 @@ class CallService : Service() {
                 "end" -> telecom.endCall()
                 "dial" -> dial(telecom, message.optString("number"))
                 "contacts" -> sendContacts()
+                "file", "chunk", "file-end", "file-done", "file-failed" -> Files.receive(this, message)
+                "disconnected" -> Files.disconnected(this)
                 "dtmf" -> CallMuter.tone(message.optString("digit"))
                 "mute" -> CallMuter.wanted = message.optString("on") == "1"
             }

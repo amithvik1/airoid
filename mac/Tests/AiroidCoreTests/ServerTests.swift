@@ -183,3 +183,26 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     try await until { $0.recents.first?.number == "555" && $0.recents.first?.kind == .missed }
     #expect(box.state.recents.map(\.number) == ["555", "9876543210", "123"], "failed dials are not listed")
 }
+
+/// Bytes of 0xFF are all "/" in base64, which JSON writes as "\/": the longest a piece can get.
+@Test(.timeLimit(.minutes(1))) func theLongestPieceFitsThroughTheSocket() async throws {
+    let inbox = folder()
+    try FileManager.default.createDirectory(at: inbox, withIntermediateDirectories: true)
+    let box = Box()
+    let server = try Server(folder: folder(), downloads: inbox) { box.state = $0 }
+    try server.start(advertise: false)
+    defer { server.stop() }
+    while box.state.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: try #require(query.first { $0.name == "fp" }?.value))
+    let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
+
+    let data = Data(repeating: 0xFF, count: 32 * 1024)
+    let chunk = data.base64EncodedString().replacingOccurrences(of: "/", with: "\\/")
+    try await socket.send(.string(#"{"type":"file","id":"1","name":"a.bin","size":"\#(data.count)"}"#))
+    try await socket.send(.string(#"{"type":"chunk","id":"1","data":"\#(chunk)"}"#))
+    try await socket.send(.string(#"{"type":"file-end","id":"1"}"#))
+    while box.state.transfers.first?.state != .finished { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(try Data(contentsOf: inbox.appending(path: "a.bin")) == data)
+}
