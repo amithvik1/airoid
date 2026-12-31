@@ -2,6 +2,7 @@
 // that runs on the phone as the adb shell user (spike/calltest/CallTest.java).
 import AiroidCore
 @preconcurrency import AVFoundation
+import CoreAudio
 import os
 
 private func toFloat(_ sample: Int16) -> Float { Float(sample) / 32768 }
@@ -11,7 +12,11 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     private let queue = DispatchQueue(label: "airoid.audio")
     private let model: String
     private let onProblem: @Sendable (String) -> Void
-    private var engine: AVAudioEngine?
+    private var microphone: AVAudioEngine?
+    private var output: AVAudioEngine?  // apart from the microphone's, so it can change device
+    private var player: AVAudioPlayerNode?
+    private var onSpeaker = false
+    private let muted = OSAllocatedUnfairLock(initialState: false)
     private var process: Process?
     private var input: FileHandle?
     private var stopped = false
@@ -27,11 +32,35 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
+    func setMuted(_ on: Bool) { muted.withLock { $0 = on } }
+
+    /// On: the Mac's own speakers, even with headphones connected. Off: the system's output.
+    func setSpeaker(_ on: Bool) {
+        queue.async {
+            self.onSpeaker = on
+            self.route()
+        }
+    }
+
+    private func route() {
+        guard let output, let player, let device = onSpeaker ? builtInSpeaker() : defaultOutput() else { return }
+        player.stop()
+        output.stop()
+        do {
+            try output.outputNode.auAudioUnit.setDeviceID(device)
+            try output.start()
+            player.play()
+        } catch {
+            onProblem("Could not change the speaker: \(error.localizedDescription)")
+        }
+    }
+
     /// The helper ends by itself once its input closes, and gives the phone its sound back.
     func stop() {
         queue.async {
             self.stopped = true
-            self.engine?.stop()
+            self.microphone?.stop()
+            self.output?.stop()
             try? self.input?.close()
             if let process = self.process {
                 self.queue.asyncAfter(deadline: .now() + 10) { if process.isRunning { process.terminate() } }
@@ -54,14 +83,14 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         guard let adb = paths.first(where: FileManager.default.isExecutableFile) else {
             throw Problem("Install adb to hear calls on this Mac.")
         }
-        guard let serial = adbSerial(in: try output(adb, ["devices", "-l"]), model: model) else {
+        guard let serial = adbSerial(in: try run(adb, ["devices", "-l"]), model: model) else {
             throw Problem("Connect the phone with USB or wireless debugging.")
         }
         guard let jar = Bundle.main.url(forResource: "calltest", withExtension: "jar") else {
             throw Problem("The phone helper is missing from the app.")
         }
         let remote = "/data/local/tmp/airoid-calltest.jar"
-        _ = try output(adb, ["-s", serial, "push", jar.path, remote])
+        _ = try run(adb, ["-s", serial, "push", jar.path, remote])
 
         let process = Process(), toPhone = Pipe(), fromPhone = Pipe(), messages = Pipe()
         process.executableURL = URL(fileURLWithPath: adb)
@@ -71,10 +100,10 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         process.standardError = messages
         signal(SIGPIPE, SIG_IGN)
 
-        let engine = AVAudioEngine(), player = AVAudioPlayerNode()
+        let engine = AVAudioEngine(), output = AVAudioEngine(), player = AVAudioPlayerNode()
         let wire = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
-        engine.attach(player)
-        engine.connect(player, to: engine.mainMixerNode, format: wire)
+        output.attach(player)
+        output.connect(player, to: output.mainMixerNode, format: wire)
         let mic = engine.inputNode.outputFormat(forBus: 0)
         guard mic.sampleRate > 0, let resample = AVAudioConverter(from: mic, to: wire) else { throw Problem("No microphone found.") }
 
@@ -82,6 +111,7 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         let queued = OSAllocatedUnfairLock(initialState: 0)     // samples waiting to be played
         let rest = OSAllocatedUnfairLock(initialState: Data())
         let speaker = toPhone.fileHandleForWriting
+        let muted = muted
         engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: mic) { buffer, _ in
             // Sound sent before the helper reads would queue up and stay as delay.
             guard ready.withLock({ $0 }) else { return }
@@ -94,7 +124,7 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
                 return next
             }
             let samples = UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))
-            try? speaker.write(contentsOf: samples.map(toInt16).withUnsafeBufferPointer { Data(buffer: $0) })
+            try? speaker.write(contentsOf: samples.map(muted.withLock({ $0 }) ? { _ in 0 } : toInt16).withUnsafeBufferPointer { Data(buffer: $0) })
         }
         fromPhone.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
@@ -130,11 +160,44 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         self.process = process
         input = speaker
         try engine.start()
+        microphone = engine
+        try output.start()
         player.play()
-        self.engine = engine
+        self.output = output
+        self.player = player
+        if onSpeaker { route() }
     }
 
-    private func output(_ tool: String, _ arguments: [String]) throws -> String {
+    private func defaultOutput() -> AudioDeviceID? {
+        var address = property(kAudioHardwarePropertyDefaultOutputDevice)
+        var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr ? device : nil
+    }
+
+    private func builtInSpeaker() -> AudioDeviceID? {
+        var address = property(kAudioHardwarePropertyDevices)
+        let system = AudioObjectID(kAudioObjectSystemObject)
+        var size = UInt32(0)
+        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return nil }
+        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
+        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return nil }
+        return devices.first { device in
+            var transport = property(kAudioDevicePropertyTransportType)
+            var kind = UInt32(0), length = UInt32(MemoryLayout<UInt32>.size)
+            var streams = property(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeOutput)
+            var bytes = UInt32(0)
+            return AudioObjectGetPropertyData(device, &transport, 0, nil, &length, &kind) == noErr
+                && kind == kAudioDeviceTransportTypeBuiltIn
+                && AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &bytes) == noErr && bytes > 0
+        }
+    }
+
+    private func property(_ selector: AudioObjectPropertySelector,
+                          scope: AudioObjectPropertyScope = kAudioObjectPropertyScopeGlobal) -> AudioObjectPropertyAddress {
+        AudioObjectPropertyAddress(mSelector: selector, mScope: scope, mElement: kAudioObjectPropertyElementMain)
+    }
+
+    private func run(_ tool: String, _ arguments: [String]) throws -> String {
         let process = Process(), pipe = Pipe()
         process.executableURL = URL(fileURLWithPath: tool)
         process.arguments = arguments

@@ -1,0 +1,22 @@
+package dev.airoid.app
+
+import org.junit.Assert.assertEquals
+import org.junit.Assert.assertNull
+import org.junit.Test
+
+class DiallingTest {
+    @Test fun onlyDialPadCharacters() {
+        assertEquals("+919876543210", dialable("+91 98765-43210"))
+        assertEquals("*123#", dialable("*123#"))
+        assertNull(dialable(""))
+        assertNull(dialable("12;34"))
+        assertNull(dialable("tel:123"))
+    }
+
+    @Test fun contactsComeInParts() {
+        val many = (1..450).map { "Name $it" to "$it" }
+        assertEquals(3, contactParts(many).size)
+        assertEquals(listOf("A b\t1 2\n"), contactParts(listOf("A\tb" to "1 2", "A b" to "12", "" to "3")))
+        assertEquals(listOf(""), contactParts(emptyList()))
+    }
+}

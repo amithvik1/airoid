@@ -1,6 +1,7 @@
 // The screens of docs/design/ui.html.
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import UniformTypeIdentifiers
 
 extension Color {
     init(hex: UInt32) {
@@ -29,6 +30,11 @@ struct Wave: View {
 
 struct MainView: View {
     let model: Model
+    @State private var section = Section.keypad
+    @AppStorage(Ringtone.key) private var ringtone = Ringtone.standard
+    @State private var preview: NSSound?
+
+    private enum Section: String, CaseIterable { case keypad = "Keypad", contacts = "Contacts", settings = "Settings" }
 
     var body: some View {
         VStack(spacing: 16) {
@@ -43,30 +49,58 @@ struct MainView: View {
                 Button("Phone can't connect? Allow Local Network") { openLocalNetworkSettings() }
                     .buttonStyle(.link).font(.callout)
             } else {
-                Spacer()
-                Wave(on: model.state.connected)
-                Text(model.state.connected ? model.state.phoneName : "Waiting for your phone")
-                    .font(.system(size: 20, weight: .semibold))
-                Text(model.state.connected ? "Connected" : "It connects when a call comes in, or while Airoid is open on it.")
-                    .foregroundStyle(Color.muted)
-                Spacer()
-                // macOS blocks the app's announcement without saying so.
-                if !model.state.connected {
-                    Button("Search again") { model.search() }
-                    Text("Never connects? Allow Airoid under Local Network.")
-                        .font(.callout).foregroundStyle(Color.muted)
-                    Button("Open privacy settings") { openLocalNetworkSettings() }
+                Text(model.state.connected ? "\(model.state.phoneName), connected" : "Waiting for your phone")
+                    .font(.headline)
+                Picker("Section", selection: $section) {
+                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue) }
                 }
-                Button("Pair a different phone") { model.pairNewPhone() }
-                    .buttonStyle(.plain).foregroundStyle(Color.muted)
+                .pickerStyle(.segmented).labelsHidden()
+                switch section {
+                case .keypad: KeypadView(model: model)
+                case .contacts: ContactsView(model: model)
+                case .settings: settings
+                }
+                if let problem = model.state.dialProblem { Text(problem).font(.callout).foregroundStyle(.red) }
             }
             if let error = model.state.error { Text(error).foregroundStyle(.red) }
         }
         .multilineTextAlignment(.center)
         .padding(32)
-        .frame(width: 340, height: 440)
+        .frame(width: 340, height: 540)
         .background(Color.surface)
         .preferredColorScheme(.dark)
+    }
+
+    private var settings: some View {
+        VStack(spacing: 14) {
+            Picker("Ringtone", selection: $ringtone) {
+                Text("None").tag("")
+                ForEach(Ringtone.choices(including: ringtone), id: \.self) { Text(Ringtone.name($0)).tag($0) }
+            }
+            .onChange(of: ringtone) {
+                preview?.stop()
+                preview = Ringtone.sound(ringtone)
+                preview?.play()
+            }
+            .onDisappear { preview?.stop() }
+            Button("Choose a sound file…") { chooseRingtone() }
+            Spacer()
+            // macOS blocks the app's announcement without saying so.
+            if !model.state.connected {
+                Button("Search again") { model.search() }
+                Text("Never connects? Allow Airoid under Local Network.")
+                    .font(.callout).foregroundStyle(Color.muted)
+                Button("Open privacy settings") { openLocalNetworkSettings() }
+            }
+            Button("Pair a different phone") { model.pairNewPhone() }
+                .buttonStyle(.plain).foregroundStyle(Color.muted)
+        }
+    }
+
+    private func chooseRingtone() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        if panel.runModal() == .OK, let url = panel.url { ringtone = url.path }
     }
 
     private func openLocalNetworkSettings() {

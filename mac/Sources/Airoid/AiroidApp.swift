@@ -10,6 +10,8 @@ final class Model {
     private let popup = CallPopup()
     private var audio: CallAudio?
     var audioProblem: String?
+    var muted = false { didSet { audio?.setMuted(muted) } }
+    var speaker = false { didSet { audio?.setSpeaker(speaker) } }
 
     init() {
         AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
@@ -30,12 +32,16 @@ final class Model {
     }
 
     func pairNewPhone() { server?.pairNewPhone() }
+    func dial(_ number: String, name: String = "") { server?.dial(number, name: name) }
+    func loadContacts() { server?.requestContacts() }
     /// Sound is on the Mac exactly while a call answered here is running.
     private func followCall() {
         if state.call?.answered == nil {
             audio?.stop()
             audio = nil
             audioProblem = nil
+            muted = false
+            speaker = false
         } else if audio == nil {
             let audio = CallAudio(model: state.phoneName) { [weak self] problem in
                 Task { @MainActor in self?.audioProblem = problem }

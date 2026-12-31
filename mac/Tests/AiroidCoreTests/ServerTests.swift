@@ -125,3 +125,43 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     try await report("active")  // answered on the phone itself
     try await until { $0 == nil }
 }
+
+@Test(.timeLimit(.minutes(1))) func diallingAndContacts() async throws {
+    let (server, box) = try await start(folder())
+    defer { server.stop() }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: try #require(query.first { $0.name == "fp" }?.value))
+    let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
+
+    func until(_ done: (Server.State) -> Bool) async throws {
+        while !done(box.state) { try await Task.sleep(for: .milliseconds(20)) }
+    }
+    func command() async throws -> String {
+        guard case .string(let text) = try await socket.receive() else { return "" }
+        return text
+    }
+
+    server.requestContacts()
+    #expect(try await command().contains("contacts"))
+    try await socket.send(.string(#"{"type":"contacts","first":"1","list":"Priya\t123\n"}"#))
+    try await socket.send(.string(#"{"type":"contacts","list":"Ravi\t456\n"}"#))
+    try await until { $0.contacts.map(\.name) == ["Priya", "Ravi"] }
+
+    server.dial("123", name: "Priya")
+    #expect(try await command().contains("dial"))
+    try await socket.send(.string(#"{"type":"call","state":"idle"}"#))  // left over: ignored
+    try await socket.send(.string(#"{"type":"call","state":"active"}"#))
+    try await until { $0.call?.name == "Priya" && $0.call?.answered != nil }
+    try await socket.send(.string(#"{"type":"call","state":"idle"}"#))
+    try await until { $0.call == nil }
+
+    server.dial("999")
+    _ = try await command()
+    try await socket.send(.string(#"{"type":"call","state":"idle","failed":"1"}"#))
+    try await until { $0.call == nil && $0.dialProblem != nil }
+    try await socket.send(.string(#"{"type":"call","state":"active"}"#))  // a call made on the phone
+    try await socket.send(.string(#"{"type":"contacts","first":"1","list":""}"#))
+    try await until { $0.contacts.isEmpty }
+    #expect(box.state.call == nil, "a failed dial must not claim the next call")
+}

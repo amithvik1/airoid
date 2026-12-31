@@ -10,6 +10,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var port: UInt16 = 0
         public var error: String?
         public var call: Call?           // what the popup shows
+        public var contacts: [Contact] = []
+        public var dialProblem: String?
         public init() {}
     }
 
@@ -17,6 +19,12 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var name: String
         public var number: String
         public var answered: Date?       // nil while ringing
+        public var outgoing = false      // dialled from this Mac
+    }
+
+    public struct Contact: Sendable, Hashable {
+        public var name: String
+        public var number: String
     }
 
     private let queue = DispatchQueue(label: "airoid.server")
@@ -30,6 +38,9 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var error: String?
     private var call: Call?
     private var answeredHere = false
+    private var contacts: [Contact] = []
+    private var dialProblem: String?
+    private var dialling: UUID?  // a dial the phone has not confirmed yet
     private let addressFile: URL  // the phone's last IP address
     private var waiting: DispatchSourceTimer?
     private var advertise = true
@@ -120,6 +131,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public func pairNewPhone() {
         queue.async {
             self.pairing.forget()
+            self.contacts = []
             try? FileManager.default.removeItem(at: self.addressFile)
             self.phone?.cancel()
             self.publish()
@@ -134,6 +146,38 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
+    /// Has the phone place a call; its sound comes to the Mac.
+    public func dial(_ number: String, name: String = "") {
+        queue.async {
+            guard self.call == nil, !number.isEmpty, let phone = self.phone else { return }
+            let id = UUID()
+            self.dialling = id
+            self.dialProblem = nil
+            self.answeredHere = true
+            self.call = Call(name: name, number: number, outgoing: true)
+            self.send(["type": "dial", "number": number], on: phone)
+            self.publish()
+            // A dial the phone never confirms must not claim the sound of a later call.
+            self.queue.asyncAfter(deadline: .now() + 15) {
+                if self.dialling == id { self.dialFailed() }
+            }
+        }
+    }
+
+    public func requestContacts() {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "contacts"], on: phone) }
+        }
+    }
+
+    private func dialFailed() {
+        dialling = nil
+        answeredHere = false
+        call = nil
+        dialProblem = "The phone could not place the call. Open Airoid on it and allow calls."
+        publish()
+    }
+
     /// Declines a ringing call or hangs up.
     public func end() {
         queue.async {
@@ -142,7 +186,14 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     }
 
     private func handle(_ message: [String: String]) {
+        if message["type"] == "contacts" { return add(contacts: message) }
         guard message["type"] == "call" else { return }
+        if dialling != nil {
+            if message["state"] == "idle", message["failed"] != nil { return dialFailed() }
+            // The "idle" left over from the last call says nothing about this dial.
+            if message["state"] == "idle" { return }
+            dialling = nil
+        }
         let new = Call(name: String((message["name"] ?? "").prefix(100)),
                        number: String((message["number"] ?? "").prefix(40)))
         switch message["state"] {
@@ -157,6 +208,16 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         default:
             call = nil
             answeredHere = false
+        }
+        publish()
+    }
+
+    /// The list comes in parts, one "name<tab>number" a line.
+    private func add(contacts message: [String: String]) {
+        if message["first"] != nil { contacts = [] }
+        for line in (message["list"] ?? "").split(separator: "\n") where contacts.count < 20_000 {
+            let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
+            if parts.count == 2 { contacts.append(Contact(name: parts[0], number: parts[1])) }
         }
         publish()
     }
@@ -226,6 +287,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         state.pairingCode = pairing.token.map { "airoid://pair?fp=\(identity.fingerprint)&token=\($0)\(address)" }
         state.error = error
         state.call = call
+        state.contacts = contacts
+        state.dialProblem = dialProblem
         onChange(state)
     }
 

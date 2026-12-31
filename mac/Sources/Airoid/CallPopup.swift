@@ -8,7 +8,7 @@ final class CallPopup {
     private var ringtone: NSSound?
 
     func update(_ model: Model) {
-        ring(model.state.call != nil && model.state.call?.answered == nil)
+        ring(model.state.call.map { $0.answered == nil && !$0.outgoing } ?? false)
         guard model.state.call != nil else {
             panel?.close()
             panel = nil
@@ -39,8 +39,7 @@ final class CallPopup {
             ringtone?.stop()
             ringtone = nil
         } else if ringtone == nil {
-            let file = "/System/Library/PrivateFrameworks/ToneLibrary.framework/Versions/A/Resources/Ringtones/Reflection.m4r"
-            ringtone = NSSound(contentsOfFile: file, byReference: true) ?? NSSound(named: "Glass")
+            ringtone = Ringtone.sound(Ringtone.selected)
             ringtone?.loops = true
             ringtone?.play()
         }
@@ -69,14 +68,20 @@ private struct CallView: View {
                     } else if let answered = call?.answered {
                         Text(answered, style: .timer).monospacedDigit()
                     } else {
-                        Text("from \(model.state.phoneName)").lineLimit(1)
+                        Text(call?.outgoing == true ? "Calling…" : "from \(model.state.phoneName)").lineLimit(1)
                     }
                 }
                 .font(.subheadline).foregroundStyle(.secondary)
             }
             .frame(maxWidth: .infinity, alignment: .leading)
-            round("phone.down.fill", Color.red, call?.answered == nil ? "Decline" : "Hang up") { model.end() }
-            if call?.answered == nil { round("phone.fill", Color.green, "Answer") { model.answer() } }
+            if call?.answered != nil {
+                round("mic.slash.fill", model.muted ? Color.signalBlue : Color.gray, model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
+                round("speaker.wave.3.fill", model.speaker ? Color.signalBlue : Color.gray,
+                      model.speaker ? "Speaker off" : "Speaker on") { model.speaker.toggle() }
+            }
+            let ringing = call?.answered == nil && call?.outgoing != true
+            round("phone.down.fill", Color.red, ringing ? "Decline" : "Hang up") { model.end() }
+            if ringing { round("phone.fill", Color.green, "Answer") { model.answer() } }
         }
         .padding(14)
         .frame(width: 344)

@@ -12,7 +12,7 @@
     <string name="scan_hint">Hold the code on your Mac inside the frame</string>
     <string name="cancel">Cancel</string>
     <string name="allow_calls">Allow calls to show on your Mac</string>
-    <string name="call_channel">Calls</string>
-    <string name="call_notice">Call showing on your Mac</string>
+    <string name="link_channel">Link to your Mac</string>
+    <string name="link_notice">Linked to your Mac</string>
     <string name="search_again">Search again</string>
 </resources>

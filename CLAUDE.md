@@ -8,8 +8,9 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 
 ## Status
 
-Pairing and the call popup work on the realme. **Now:** call audio on the Mac (branch `calls`)
-is built; not yet tried on a real call. Next: dialling and contact search.
+Pairing and the call popup work on the realme. **Now:** dialling, contacts, mute, speaker, Mac
+ringtone choice and the always-on link are built (branch `calls`); none tried on the realme yet,
+nor call audio on a real call.
 The popup copies macOS's iPhone call banner (owner's choice), not `docs/design/ui.html`.
 
 ## Audio spike result: Bluetooth call audio FAILS
@@ -66,11 +67,12 @@ phone. Contacts and everything else need Wi-Fi.
 
 ## Android background behaviour
 
-- Today: a `PHONE_STATE` manifest receiver wakes `CallService` when the phone rings. It needs
-  no Bluetooth; whether vendors allow it from a closed app is untested.
-- Fallback the owner asked about: `CompanionDeviceManager` + `CompanionDeviceService` presence
-  over Bluetooth. Add it if the receiver is unreliable.
-- **No permanent notification.** Show a foreground notification only during a call, then remove it.
+- `CallService` is a `connectedDevice` foreground service that runs whenever the phone is paired
+  (started by the app, a `PHONE_STATE` broadcast, boot and app update), so the Mac can dial and
+  read contacts with the app closed.
+- Owner asked for that link (2026-12-31), replacing "no permanent notification": its notification
+  is `IMPORTANCE_MIN`.
+- `CompanionDeviceManager` is still unused; try it if a vendor kills the service.
 - Asking the user for unrestricted battery usage is acceptable.
 - Verify on the realme with the app swiped away and the screen off.
 
@@ -80,7 +82,9 @@ phone. Contacts and everything else need Wi-Fi.
 - Dial from the Mac by number or contact search.
 - Audio uses the Mac's system default mic and speaker.
 
-Not in v1: mute, keypad (DTMF), hold, call history, mic/speaker picker, Mac<->phone audio switch button.
+Added since: mute, a Speaker button (forces the Mac's own speakers over headphones), ringtone
+choice including none. Not yet: in-call keypad (DTMF), hold, call history, mic picker,
+Mac<->phone audio switch button.
 
 **Audio rule:** voice follows where the call was answered. Answered on Mac: Mac.
 Answered on phone: phone or earbuds.

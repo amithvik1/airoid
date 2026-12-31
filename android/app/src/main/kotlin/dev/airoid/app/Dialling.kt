@@ -1,0 +1,15 @@
+package dev.airoid.app
+
+/** The number without its spacing, or null if it holds anything a dial pad cannot type. */
+fun dialable(number: String): String? = number.filterNot { it in " -().\u00a0" }
+    .takeIf { it.length <= 40 && it.matches(Regex("""\+?[0-9*#]+""")) }
+
+/** "name<tab>number" lines, a few hundred to a message: the Mac takes 64 KB at most. */
+fun contactParts(contacts: List<Pair<String, String>>): List<String> {
+    fun flat(text: String, most: Int) = text.replace('\t', ' ').replace('\n', ' ').take(most)
+    val lines = contacts.map { (name, number) -> flat(name, 60) to flat(number, 40) }
+        .filter { (name, number) -> name.isNotBlank() && number.isNotBlank() }
+        .distinctBy { (name, number) -> name to number.filterNot { it == ' ' || it == '-' } }
+        .map { (name, number) -> "$name\t$number\n" }
+    return lines.chunked(200) { it.joinToString("") }.ifEmpty { listOf("") }
+}

@@ -115,6 +115,7 @@ class MainActivity : Activity() {
         add(Manifest.permission.READ_PHONE_STATE)
         add(Manifest.permission.READ_CALL_LOG) // for the caller's number
         add(Manifest.permission.ANSWER_PHONE_CALLS)
+        add(Manifest.permission.CALL_PHONE) // to dial from the Mac
         add(Manifest.permission.READ_CONTACTS)
         if (Build.VERSION.SDK_INT >= 33) add(Manifest.permission.POST_NOTIFICATIONS)
     }.filter { checkSelfPermission(it) != PackageManager.PERMISSION_GRANTED }
@@ -142,6 +143,7 @@ class MainActivity : Activity() {
         super.onStart()
         link.onState = ::show
         link.hold(this)
+        if (link.paired) CallService.start(this)
         show(link.state)
     }
 
@@ -161,6 +163,9 @@ class MainActivity : Activity() {
         super.onActivityResult(requestCode, resultCode, data)
         val text = data?.getStringExtra("text") ?: return
         val code = PairingCode.parse(text)
-        if (code != null) link.pair(code) else Toast.makeText(this, R.string.bad_code, Toast.LENGTH_LONG).show()
+        if (code != null) {
+            link.pair(code)
+            CallService.start(this)
+        } else Toast.makeText(this, R.string.bad_code, Toast.LENGTH_LONG).show()
     }
 }

@@ -29,16 +29,19 @@ import javax.net.ssl.X509TrustManager
 
 /**
  * Finds the paired Mac on the Wi-Fi and keeps one connection to it, for as long as the
- * screen or a call holds it. Everything here runs on the main thread; other threads post to it.
+ * screen or the service holds it. Everything here runs on the main thread; other threads post to it.
  */
 class MacLink private constructor(context: Context) {
     companion object {
+        private const val FIRST_WAIT = 10_000L
+        // shortcut: a returning Mac can take this long to be found; watch for Wi-Fi changes if that grates.
+        private const val LONGEST_WAIT = 60_000L
         private var instance: MacLink? = null
         fun get(context: Context) = instance ?: MacLink(context.applicationContext).also { instance = it }
     }
 
     var onState: (Int) -> Unit = {}
-    var onCommand: (String) -> Unit = {}
+    var onCommand: (JSONObject) -> Unit = {}
     var state = R.string.pair_title
         private set
     private var call: String? = null // told to the Mac again on every connect
@@ -53,13 +56,14 @@ class MacLink private constructor(context: Context) {
     private val running get() = holders.isNotEmpty()
     private val found = ArrayDeque<NsdServiceInfo>()
     private val retry = Runnable { restart() }
+    private var wait = FIRST_WAIT // doubles while the Mac is away, to spare the battery
 
     private fun log(message: String) { Log.i("Airoid", message) }
 
     fun pair(code: PairingCode) {
         prefs.edit().putString("fp", code.fingerprint).putString("token", code.token)
             .putString("host", code.host).putInt("port", code.port).apply()
-        if (running) restart()
+        search()
     }
 
     val macName: String get() = prefs.getString("name", null).orEmpty()
@@ -67,7 +71,7 @@ class MacLink private constructor(context: Context) {
     val paired: Boolean get() = prefs.getString("fp", null) != null
 
     fun hold(holder: Any) {
-        if (holders.add(holder) && holders.size == 1) restart()
+        if (holders.add(holder) && (holders.size == 1 || state != R.string.connected)) search()
     }
 
     fun release(holder: Any) {
@@ -77,10 +81,16 @@ class MacLink private constructor(context: Context) {
     /** `message` is the current call, as the Mac reads it. */
     fun report(message: JSONObject) {
         call = message.toString()
+        send(message)
+    }
+
+    /** Dropped while there is no Mac. */
+    fun send(message: JSONObject) {
         if (state == R.string.connected) socket?.send(message.toString())
     }
 
     fun search() {
+        wait = FIRST_WAIT
         if (running) restart()
     }
 
@@ -123,7 +133,8 @@ class MacLink private constructor(context: Context) {
         discovery = listener
         nsd.discoverServices("_openlinkmac._tcp", NsdManager.PROTOCOL_DNS_SD, listener)
         // Start over if nothing has worked: the Mac may be asleep or not yet advertising.
-        main.postDelayed(retry, 10_000)
+        main.postDelayed(retry, wait)
+        wait = (wait * 2).coerceAtMost(LONGEST_WAIT)
     }
 
     /** Tries the Macs found one at a time; only the paired one passes the certificate check. */
@@ -179,11 +190,12 @@ class MacLink private constructor(context: Context) {
                 main.post {
                     val reply = runCatching { JSONObject(text) }.getOrNull()
                     if (socket !== webSocket || reply == null) return@post
-                    if (reply.optString("type") != "ok") return@post onCommand(reply.optString("type"))
+                    if (reply.optString("type") != "ok") return@post onCommand(reply)
                     main.removeCallbacks(retry)
                     prefs.edit().remove("token").putString("name", reply.optString("name").take(60))
                         .putString("host", host.hostAddress).putInt("port", port).apply()
                     call?.let { webSocket.send(it) }
+                    wait = FIRST_WAIT
                     show(R.string.connected)
                 }
             }

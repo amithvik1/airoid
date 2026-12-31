@@ -5,25 +5,36 @@ import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
+import android.content.Context
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.os.Handler
 import android.os.IBinder
+import android.os.Looper
+import android.provider.ContactsContract
 import android.provider.ContactsContract.PhoneLookup
 import android.telecom.TelecomManager
 import android.telephony.TelephonyManager
 import android.util.Log
 import org.json.JSONObject
+import kotlin.concurrent.thread
 
-/** Holds the Mac connection while a call lasts. Its notification goes when the call does. */
+/**
+ * Stays running once paired, so the Mac stays linked with the app closed. Android demands
+ * a notification for that; it is the quietest kind there is.
+ */
 class CallService : Service() {
     companion object {
-        var running = false
-            private set
+        fun start(context: Context, intent: Intent = Intent(context, CallService::class.java)) {
+            runCatching { context.startForegroundService(intent) }
+                .onFailure { Log.i("Airoid", "could not start: $it") }
+        }
     }
 
     private val link by lazy { MacLink.get(this) }
+    private val main = Handler(Looper.getMainLooper())
     private var number = ""
     private var name = ""
 
@@ -31,45 +42,96 @@ class CallService : Service() {
 
     override fun onCreate() {
         super.onCreate()
-        running = true
+        link.onCommand = ::command
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
         startForeground(1, notification(), ServiceInfo.FOREGROUND_SERVICE_TYPE_CONNECTED_DEVICE)
+        if (!link.paired) {
+            stopSelf()
+            return START_NOT_STICKY
+        }
+        link.hold(this)
+        // No state: started to keep the link, not for a call.
+        intent?.getStringExtra("state")?.let { call(it, intent.getStringExtra("number")) }
+        return START_STICKY
+    }
+
+    private fun call(phoneState: String, incoming: String?) {
         // The ringing broadcast comes twice, only once with the number.
-        intent?.getStringExtra("number")?.takeIf { it.isNotEmpty() && it != number }?.let {
+        incoming?.takeIf { it.isNotEmpty() && it != number }?.let {
             number = it
             name = contactName(it)
         }
-        val state = when (intent?.getStringExtra("state")) {
+        val state = when (phoneState) {
             TelephonyManager.EXTRA_STATE_RINGING -> "ringing"
             TelephonyManager.EXTRA_STATE_OFFHOOK -> "active"
             else -> "idle"
         }
         Log.i("Airoid", "call $state")
-        link.onCommand = ::command
-        link.report(JSONObject().put("type", "call").put("state", state).put("name", name).put("number", number))
-        link.hold(this)
-        if (state == "idle") stopSelf()
-        return START_NOT_STICKY
+        if (state != "idle") if (link.state != R.string.connected) link.search()
+        report(state)
+        if (state == "idle") {
+            number = ""
+            name = ""
+        }
     }
 
+    private fun report(state: String) =
+        link.report(JSONObject().put("type", "call").put("state", state).put("name", name).put("number", number))
+
     override fun onDestroy() {
-        running = false
         link.onCommand = {}
         link.release(this)
         super.onDestroy()
     }
 
     @Suppress("DEPRECATION") // the replacements are only for the default dialer
-    private fun command(type: String) {
+    private fun command(message: JSONObject) {
         val telecom = getSystemService(TelecomManager::class.java)
+        val type = message.optString("type")
         try {
-            if (type == "answer") telecom.acceptRingingCall()
-            if (type == "end") telecom.endCall()
+            when (type) {
+                "answer" -> telecom.acceptRingingCall()
+                "end" -> telecom.endCall()
+                "dial" -> dial(telecom, message.optString("number"))
+                "contacts" -> sendContacts()
+            }
         } catch (e: SecurityException) {
             Log.i("Airoid", "not allowed to $type: $e")
+            if (type == "dial") dialFailed()
         }
+    }
+
+    private fun dial(telecom: TelecomManager, wanted: String) {
+        val clean = dialable(wanted) ?: return dialFailed()
+        // Throws without the permission.
+        telecom.placeCall(Uri.fromParts("tel", clean, null), null)
+    }
+
+    private fun dialFailed() =
+        link.send(JSONObject().put("type", "call").put("state", "idle").put("failed", "1"))
+
+    private fun sendContacts() {
+        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
+        thread {
+            val parts = contactParts(readContacts())
+            main.post {
+                parts.forEachIndexed { index, part ->
+                    val message = JSONObject().put("type", "contacts").put("list", part)
+                    if (index == 0) message.put("first", "1")
+                    link.send(message)
+                }
+            }
+        }
+    }
+
+    private fun readContacts(): List<Pair<String, String>> {
+        val phone = ContactsContract.CommonDataKinds.Phone.CONTENT_URI
+        val columns = arrayOf(ContactsContract.CommonDataKinds.Phone.DISPLAY_NAME, ContactsContract.CommonDataKinds.Phone.NUMBER)
+        return contentResolver.query(phone, columns, null, null, "${columns[0]} COLLATE LOCALIZED")?.use {
+            buildList { while (it.moveToNext()) add(it.getString(0).orEmpty() to it.getString(1).orEmpty()) }
+        }.orEmpty()
     }
 
     private fun contactName(number: String): String {
@@ -81,11 +143,11 @@ class CallService : Service() {
 
     private fun notification(): Notification {
         getSystemService(NotificationManager::class.java).createNotificationChannel(
-            NotificationChannel("call", getString(R.string.call_channel), NotificationManager.IMPORTANCE_LOW)
+            NotificationChannel("link", getString(R.string.link_channel), NotificationManager.IMPORTANCE_MIN)
         )
-        return Notification.Builder(this, "call")
+        return Notification.Builder(this, "link")
             .setSmallIcon(R.drawable.ic_launcher_foreground)
-            .setContentTitle(getString(R.string.call_notice))
+            .setContentTitle(getString(R.string.link_notice))
             .build()
     }
 }
