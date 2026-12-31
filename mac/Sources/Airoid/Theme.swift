@@ -22,6 +22,19 @@ extension ShapeStyle where Self == LinearGradient {
     }
 }
 
+extension AnyTransition {
+    /// The old screen leaves quickly, then the new one settles in, so the two never muddle.
+    static func fadeThrough(y: CGFloat = 0) -> AnyTransition {
+        .asymmetric(insertion: .opacity.combined(with: .offset(y: y)).animation(.smooth(duration: 0.3).delay(0.07)),
+                    removal: .opacity.animation(.easeOut(duration: 0.08)))
+    }
+    /// A card that comes in from the side and goes back the same way.
+    static func slide(x: CGFloat) -> AnyTransition {
+        .asymmetric(insertion: .opacity.combined(with: .offset(x: x)).animation(.smooth(duration: 0.32).delay(0.05)),
+                    removal: .opacity.combined(with: .offset(x: x)).animation(.easeIn(duration: 0.14)))
+    }
+}
+
 /// The waveform: flat without a phone, raised while connected.
 struct Wave: View {
     let on: Bool

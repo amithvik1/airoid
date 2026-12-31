@@ -16,6 +16,7 @@ import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
 import android.view.View
+import android.view.animation.DecelerateInterpolator
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
@@ -32,6 +33,8 @@ class MainActivity : Activity() {
     private lateinit var button: Button
     private lateinit var access: TextView
     private lateinit var menu: TextView
+    private lateinit var center: LinearLayout
+    private var shown = 0
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,7 +54,7 @@ class MainActivity : Activity() {
         wave = WaveView(this)
         title = text(20f, R.color.text, bold = true)
         detail = text(14f, R.color.muted)
-        val center = LinearLayout(this).apply {
+        center = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
             gravity = Gravity.CENTER
             addView(wave, LinearLayout.LayoutParams(dp(45), dp(44)))
@@ -106,6 +109,13 @@ class MainActivity : Activity() {
             .putExtra(Intent.EXTRA_ALLOW_MULTIPLE, true), 3)
 
     private fun show(state: Int) {
+        // A new state rises into place. Android's "remove animations" setting switches this off.
+        if (shown != 0 && shown != state) {
+            center.alpha = 0f
+            center.translationY = dp(16).toFloat()
+            center.animate().alpha(1f).translationY(0f).setDuration(350).setInterpolator(DecelerateInterpolator())
+        }
+        shown = state
         val connected = state == R.string.connected
         val unpaired = state == R.string.pair_title
         wave.on = connected
