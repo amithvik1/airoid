@@ -27,6 +27,7 @@ class MainActivity : Activity() {
     private lateinit var detail: TextView
     private lateinit var button: Button
     private lateinit var access: TextView
+    private lateinit var rescan: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -51,12 +52,18 @@ class MainActivity : Activity() {
             setPadding(0, dp(16), 0, dp(16))
             setOnClickListener { allowCalls() }
         }
+        rescan = text(14f, R.color.muted).apply {
+            setText(R.string.scan_new)
+            gravity = Gravity.CENTER
+            setPadding(0, dp(16), 0, 0)
+            setOnClickListener { scan() }
+        }
         button = Button(this).apply {
             isAllCaps = false
             textSize = 15f
             typeface = Typeface.DEFAULT_BOLD
             stateListAnimator = null
-            setOnClickListener { scan() }
+            setOnClickListener { if (link.state == R.string.looking) link.search() else scan() }
         }
         setContentView(LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
@@ -66,6 +73,7 @@ class MainActivity : Activity() {
             addView(center, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
             addView(access)
             addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
+            addView(rescan)
         })
         link = MacLink.get(this)
     }
@@ -81,7 +89,8 @@ class MainActivity : Activity() {
             else -> getString(R.string.looking_detail)
         }
         access.visibility = if (!unpaired && (missing().isNotEmpty() || !unrestricted())) View.VISIBLE else View.GONE
-        button.setText(if (connected) R.string.pair_other else if (unpaired) R.string.scan else R.string.scan_new)
+        rescan.visibility = if (connected || unpaired) View.GONE else View.VISIBLE
+        button.setText(if (connected) R.string.pair_other else if (unpaired) R.string.scan else R.string.search_again)
         button.setTextColor(getColor(if (connected) R.color.muted else if (unpaired) R.color.on_signal else R.color.text))
         button.background = GradientDrawable().apply {
             cornerRadius = dp(26).toFloat()

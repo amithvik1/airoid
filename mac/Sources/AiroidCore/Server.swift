@@ -30,14 +30,20 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var error: String?
     private var call: Call?
     private var answeredHere = false
+    private let addressFile: URL  // the phone's last IP address
+    private var waiting: DispatchSourceTimer?
+    private var advertise = true
 
     public init(folder: URL, onChange: @escaping @Sendable (State) -> Void) throws {
         identity = try Identity.loadOrCreate(in: folder)
         pairing = Pairing(folder: folder)
+        addressFile = folder.appending(path: "phone-address.txt")
         self.onChange = onChange
     }
 
-    public func start(advertise: Bool = true) throws {
+    /// A fixed `port` lets the phone come back after a restart without finding the Mac again.
+    public func start(advertise: Bool = true, port: UInt16 = 0) throws {
+        self.advertise = advertise
         let tls = NWProtocolTLS.Options()
         let options = tls.securityProtocolOptions
         sec_protocol_options_set_min_tls_protocol_version(options, .TLSv12)
@@ -56,20 +62,56 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         socket.maximumMessageSize = 64 * 1024
         parameters.defaultProtocolStack.applicationProtocols.insert(socket, at: 0)
 
-        let listener = try NWListener(using: parameters)
+        parameters.allowLocalEndpointReuse = true
+        let listener = try NWListener(using: parameters, on: port == 0 ? .any : NWEndpoint.Port(rawValue: port)!)
         if advertise { listener.service = NWListener.Service(type: "_openlinkmac._tcp") }
         listener.stateUpdateHandler = { [weak self] state in
             guard let self else { return }
-            if case .failed(let error) = state { self.error = error.localizedDescription }
+            if case .failed(let error) = state {
+                // Another program has the port: any other will do, the phone finds it by name.
+                if port != 0 {
+                    self.listener?.cancel()
+                    if (try? self.start(advertise: advertise)) != nil { return }
+                }
+                self.error = error.localizedDescription
+            }
             self.publish()
         }
         listener.newConnectionHandler = { [weak self] in self?.accept($0) }
         self.listener = listener
         listener.start(queue: queue)
+
+        if waiting != nil { return }
+        let timer = DispatchSource.makeTimerSource(queue: queue)
+        timer.schedule(deadline: .now() + 1, repeating: 3)
+        timer.setEventHandler { [weak self] in self?.nudge() }
+        timer.resume()
+        waiting = timer
+    }
+
+    /// Announces the Mac again and calls out to the phone.
+    public func search() {
+        queue.async {
+            if self.advertise, let listener = self.listener {
+                listener.service = nil
+                listener.service = NWListener.Service(type: "_openlinkmac._tcp")
+            }
+            self.nudge()
+        }
+    }
+
+    /// Some Wi-Fi networks lose the phone's broadcasts, so it cannot find the Mac until the Mac
+    /// has sent it something. One byte to a port nothing listens on is enough.
+    private func nudge() {
+        guard phone == nil, let host = try? String(contentsOf: addressFile, encoding: .utf8) else { return }
+        let connection = NWConnection(host: NWEndpoint.Host(host), port: 9, using: .udp)
+        connection.start(queue: queue)
+        connection.send(content: Data([0]), completion: .contentProcessed { _ in connection.cancel() })
     }
 
     public func stop() {
         queue.sync {
+            waiting?.cancel()
             listener?.cancel()
             connections.values.forEach { $0.cancel() }
         }
@@ -78,6 +120,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public func pairNewPhone() {
         queue.async {
             self.pairing.forget()
+            try? FileManager.default.removeItem(at: self.addressFile)
             self.phone?.cancel()
             self.publish()
         }
@@ -148,6 +191,9 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             else { return connection.cancel() }
             self.phone?.cancel()
             self.phone = connection
+            if case .hostPort(let host, _) = connection.currentPath?.remoteEndpoint {
+                try? "\(host)".write(to: self.addressFile, atomically: true, encoding: .utf8)
+            }
             self.phoneName = String((message["name"] ?? "Phone").prefix(60))
             self.send(["type": "ok", "name": Host.current().localizedName ?? "Mac"], on: connection)
             self.listen(on: connection)

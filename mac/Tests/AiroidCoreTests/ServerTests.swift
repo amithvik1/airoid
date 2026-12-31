@@ -76,6 +76,8 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     #expect(await stranger.connects(port: box.state.port, token: nil) == false)
     #expect(await Phone(phoneID, pins: "00").connects(port: box.state.port, token: token) == false)
     #expect(await phone.connects(port: box.state.port, token: token))
+    let address = try String(contentsOf: macFolder.appending(path: "phone-address.txt"), encoding: .utf8)
+    #expect(address.contains("1"), "kept, to call out to the phone later: \(address)")
     #expect(await stranger.connects(port: box.state.port, token: token) == false, "token works once")
 
     server.stop()

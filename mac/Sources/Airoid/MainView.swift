@@ -52,6 +52,7 @@ struct MainView: View {
                 Spacer()
                 // macOS blocks the app's announcement without saying so.
                 if !model.state.connected {
+                    Button("Search again") { model.search() }
                     Text("Never connects? Allow Airoid under Local Network.")
                         .font(.callout).foregroundStyle(Color.muted)
                     Button("Open privacy settings") { openLocalNetworkSettings() }

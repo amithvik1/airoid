@@ -108,6 +108,8 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 - Mac: `cd mac && swift build && swift test`; app bundle: `sh mac/build-app.sh open`
 - If the phone never finds the Mac: allow Airoid in System Settings > Privacy & Security >
   Local Network (macOS silently hides the announcement; a rebuild may need it again)
+- On the owner's Wi-Fi the phone's broadcasts do not reach the Mac (mDNS and ARP fail) until the
+  Mac sends to the phone, so the Mac nudges the phone's last address and listens on port 47653.
 - Phone logs: `adb logcat -s Airoid`
 - UI design (dark only): `docs/design/ui.html`; build native screens to match it
 - Android: `cd android && ./gradlew testDebugUnitTest assembleDebug` (needs `local.properties` with `sdk.dir`)

@@ -17,7 +17,7 @@ final class Model {
                     self.popup.update(self)
                 }
             }
-            try server.start()
+            try server.start(port: 47653)
             self.server = server
         } catch {
             state.error = error.localizedDescription
@@ -25,6 +25,7 @@ final class Model {
     }
 
     func pairNewPhone() { server?.pairNewPhone() }
+    func search() { server?.search() }
     func answer() { server?.answer() }
     func end() { server?.end() }
 }
@@ -38,6 +39,7 @@ struct AiroidApp: App {
             Text(model.state.connected ? "\(model.state.phoneName), connected" : "Not connected")
             Divider()
             OpenWindowButton()
+            if !model.state.connected { Button("Search for Phone") { model.search() } }
             Button("Quit") { NSApplication.shared.terminate(nil) }
         }
         Window("Airoid", id: "main") {

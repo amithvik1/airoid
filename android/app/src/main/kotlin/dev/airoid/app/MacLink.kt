@@ -49,6 +49,7 @@ class MacLink private constructor(context: Context) {
     private var discovery: NsdManager.DiscoveryListener? = null
     private var socket: WebSocket? = null
     private var resolving = false
+    private var guessing = false // trying the last address, which discovery may overrule
     private val running get() = holders.isNotEmpty()
     private val found = ArrayDeque<NsdServiceInfo>()
     private val retry = Runnable { restart() }
@@ -78,6 +79,10 @@ class MacLink private constructor(context: Context) {
         if (state == R.string.connected) socket?.send(message.toString())
     }
 
+    fun search() {
+        if (running) restart()
+    }
+
     private fun show(new: Int) {
         state = new
         onState(new)
@@ -90,6 +95,8 @@ class MacLink private constructor(context: Context) {
         // close() sends what is still queued, such as the end of a call.
         socket?.let { if (state == R.string.connected) it.close(1000, null) else it.cancel() }
         socket = null
+        resolving = false // a lookup that never answers must not block the next
+        guessing = false
         if (paired) state = R.string.looking
         found.clear()
     }
@@ -100,7 +107,10 @@ class MacLink private constructor(context: Context) {
         show(R.string.looking)
         // The last address first: mDNS can be slow with the screen off.
         val last = prefs.getString("host", null)
-        if (last != null) runCatching { connect(InetAddress.getByName(last), prefs.getInt("port", 0)) }
+        if (last != null) runCatching {
+            connect(InetAddress.getByName(last), prefs.getInt("port", 0))
+            guessing = true
+        }
         val listener = object : NsdManager.DiscoveryListener {
             override fun onServiceFound(service: NsdServiceInfo) { log("found ${service.serviceName}"); main.post { if (discovery === this) { found.add(service); next() } } }
             override fun onServiceLost(service: NsdServiceInfo) {}
@@ -118,14 +128,21 @@ class MacLink private constructor(context: Context) {
     /** Tries the Macs found one at a time; only the paired one passes the certificate check. */
     @Suppress("DEPRECATION") // resolveService: its replacement needs API 34
     private fun next() {
-        if (resolving || socket != null) return
+        if (resolving || (socket != null && !guessing)) return
         val service = found.removeFirstOrNull() ?: return
         log("resolving ${service.serviceName}")
         resolving = true
         nsd.resolveService(service, object : NsdManager.ResolveListener {
             override fun onServiceResolved(info: NsdServiceInfo) {
                 log("resolved ${info.host}:${info.port}")
-                main.post { resolving = false; val host = info.host; if (running && socket == null && host != null) connect(host, info.port) }
+                main.post {
+                    resolving = false
+                    val host = info.host
+                    if (!running || host == null || (socket != null && !guessing)) return@post
+                    socket?.cancel()
+                    guessing = false
+                    connect(host, info.port)
+                }
             }
             override fun onResolveFailed(info: NsdServiceInfo, error: Int) { log("resolve failed $error"); main.post { resolving = false; next() } }
         })
@@ -179,6 +196,7 @@ class MacLink private constructor(context: Context) {
         main.post {
             if (socket !== webSocket) return@post
             socket = null
+            guessing = false
             show(R.string.looking)
             main.removeCallbacks(retry)
             main.postDelayed(retry, 3_000)

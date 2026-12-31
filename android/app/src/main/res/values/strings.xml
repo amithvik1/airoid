@@ -14,4 +14,5 @@
     <string name="allow_calls">Allow calls to show on your Mac</string>
     <string name="call_channel">Calls</string>
     <string name="call_notice">Call showing on your Mac</string>
+    <string name="search_again">Search again</string>
 </resources>
