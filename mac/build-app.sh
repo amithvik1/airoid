@@ -1,5 +1,6 @@
 #!/bin/sh
-# Builds mac/build/Airoid.app (ad-hoc signed). `sh mac/build-app.sh open` also launches it.
+# Builds mac/build/Airoid.app (ad-hoc signed). `sh mac/build-app.sh open` also launches it;
+# `install` moves it to /Applications and launches it from there.
 set -e
 cd "$(dirname "$0")"
 swift build -c release
@@ -15,3 +16,8 @@ cp ../spike/calltest/build/calltest.jar "$app/Contents/Resources/"
 cp "$(swift build -c release --show-bin-path)/Airoid" "$app/Contents/MacOS/"
 codesign -f -s - "$app"
 if [ "$1" = open ]; then open "$app"; fi
+if [ "$1" = install ]; then
+    rm -rf /Applications/Airoid.app
+    mv "$app" /Applications/
+    open /Applications/Airoid.app
+fi
