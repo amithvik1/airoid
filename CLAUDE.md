@@ -31,7 +31,7 @@ call to the earpiece at minimum volume (near silent there; unconfirmed in the ap
 Caller-hears-themselves echo (2026-12-31, realme): the helper's `setMicrophoneMute` did not hold;
 the phone's own mute button did. So `CallMuter` (InCallService) presses it, which needs
 `appops set dev.airoid.app MANAGE_ONGOING_CALLS allow` over adb. ColorOS refuses that unless
-"Disable permission monitoring" is on in Developer options. Not yet tried on a call.
+"Disable permission monitoring" is on in Developer options. Worked on a real call: echo barely noticeable.
 For audio bugs, check AndroMac first. **Never place calls from the owner's phone to test.**
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).
