@@ -109,11 +109,6 @@ public class CallTest {
             System.exit(3);
         }
 
-        if (args.length > 0 && args[0].equals("quiet")) {
-            tryQuiet(context, audio);
-            System.exit(0);
-        }
-
         AudioDeviceInfo line = null;
         for (AudioDeviceInfo device : audio.getDevices(AudioManager.GET_DEVICES_OUTPUTS))
             if (device.getType() == AudioDeviceInfo.TYPE_TELEPHONY) line = device;
