@@ -210,6 +210,8 @@ class MacLink private constructor(context: Context) {
             if (socket !== webSocket) return@post
             socket = null
             guessing = false
+            // Without the Mac the phone's own mic must work again.
+            onCommand(JSONObject().put("type", "mute"))
             show(R.string.looking)
             main.removeCallbacks(retry)
             main.postDelayed(retry, 3_000)

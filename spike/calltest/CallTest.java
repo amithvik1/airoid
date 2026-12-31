@@ -137,8 +137,7 @@ public class CallTest {
             System.err.println("hearing caller: refused: " + (e.getCause() != null ? e.getCause() : e));
         }
 
-        boolean wasMuted = audio.isMicrophoneMute();
-        audio.setMicrophoneMute(true); // so the caller only hears what the Mac sends
+        // The phone's own mic is muted by the app (CallMuter): from here it did not hold on the realme.
         int volume = 0;
         try {
             if (live) volume = silence(audio);
@@ -164,16 +163,10 @@ public class CallTest {
             if (record != null) {
                 FileOutputStream out = new FileOutputStream(FileDescriptor.out);
                 byte[] sound = new byte[640];
-                int peak = 0, reads = 0;
+                int peak = 0;
                 heard = System.nanoTime();
                 for (int total = 0; live || total < RATE * 2 * SECONDS; ) {
                     if (live && (audio.getMode() != AudioManager.MODE_IN_CALL || System.nanoTime() - heard > 5_000_000_000L)) break;
-                    // The phone's mic comes back on when a dialled call is picked up, and the caller then
-                    // hears themselves. So mute again about twice a second, not once at the start.
-                    if (live && reads++ % 25 == 0) {
-                        if (!audio.isMicrophoneMute()) System.err.println("phone mic was on again: muting");
-                        audio.setMicrophoneMute(true);
-                    }
                     int read = record.read(sound, 0, sound.length);
                     if (read <= 0) { System.err.println("hearing caller: read error " + read); break; }
                     for (int i = 0; i + 1 < read; i += 2)
@@ -186,7 +179,6 @@ public class CallTest {
             if (live) System.err.println("speaking to caller: dropped " + dropped / (RATE * 2 / 1000) + " ms of late sound");
             if (speaking != null && !live) speaking.join(8000);
         } finally {
-            audio.setMicrophoneMute(wasMuted);
             if (live) restore(audio, volume);
         }
         System.exit(0);

@@ -164,6 +164,13 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
+    /// Whether the phone should mute its own microphone, because the Mac's is in use.
+    public func mutePhone(_ on: Bool) {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "mute", "on": on ? "1" : "0"], on: phone) }
+        }
+    }
+
     public func requestContacts() {
         queue.async {
             if let phone = self.phone { self.send(["type": "contacts"], on: phone) }

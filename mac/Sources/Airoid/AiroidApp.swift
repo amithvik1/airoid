@@ -43,7 +43,8 @@ final class Model {
             muted = false
             speaker = false
         } else if audio == nil {
-            let audio = CallAudio(model: state.phoneName) { [weak self] problem in
+            let server = server
+            let audio = CallAudio(model: state.phoneName, onLive: { server?.mutePhone($0) }) { [weak self] problem in
                 Task { @MainActor in self?.audioProblem = problem }
             }
             audio.start()

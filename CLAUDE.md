@@ -28,6 +28,10 @@ good delay. The app must also silence the phone's own call sound while the call 
 (the spike does not). On the realme, stream mute does nothing and volume 0 becomes 1 (still
 audible on loudspeaker). `device_mute` and vendor keys do not mute it either. The helper moves the
 call to the earpiece at minimum volume (near silent there; unconfirmed in the app).
+Caller-hears-themselves echo (2026-12-31, realme): the helper's `setMicrophoneMute` did not hold;
+the phone's own mute button did. So `CallMuter` (InCallService) presses it, which needs
+`appops set dev.airoid.app MANAGE_ONGOING_CALLS allow` over adb. ColorOS refuses that unless
+"Disable permission monitoring" is on in Developer options. Not yet tried on a call.
 For audio bugs, check AndroMac first. **Never place calls from the owner's phone to test.**
 
 Reference: https://github.com/anilmetin0/AndroMac (GPL-3.0, NOTICE has attribution terms).

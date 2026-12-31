@@ -72,6 +72,7 @@ class CallService : Service() {
         if (state != "idle") if (link.state != R.string.connected) link.search()
         report(state)
         if (state == "idle") {
+            CallMuter.wanted = false
             number = ""
             name = ""
         }
@@ -96,6 +97,7 @@ class CallService : Service() {
                 "end" -> telecom.endCall()
                 "dial" -> dial(telecom, message.optString("number"))
                 "contacts" -> sendContacts()
+                "mute" -> CallMuter.wanted = message.optString("on") == "1"
             }
         } catch (e: SecurityException) {
             Log.i("Airoid", "not allowed to $type: $e")

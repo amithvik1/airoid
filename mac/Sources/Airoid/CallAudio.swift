@@ -12,6 +12,7 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     private let queue = DispatchQueue(label: "airoid.audio")
     private let model: String
     private let onProblem: @Sendable (String) -> Void
+    private let onLive: @Sendable (Bool) -> Void  // sound is flowing through the Mac
     private var microphone: AVAudioEngine?
     private var output: AVAudioEngine?  // apart from the microphone's, so it can change device
     private var player: AVAudioPlayerNode?
@@ -21,7 +22,9 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     private var input: FileHandle?
     private var stopped = false
 
-    init(model: String, onProblem: @escaping @Sendable (String) -> Void) {
+    init(model: String, onLive: @escaping @Sendable (Bool) -> Void,
+         onProblem: @escaping @Sendable (String) -> Void) {
+        self.onLive = onLive
         self.model = model
         self.onProblem = onProblem
     }
@@ -89,6 +92,8 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         guard let jar = Bundle.main.url(forResource: "calltest", withExtension: "jar") else {
             throw Problem("The phone helper is missing from the app.")
         }
+        // Lets the app mute the phone's mic. Android looks at this when a call starts.
+        _ = try? run(adb, ["-s", serial, "shell", "appops", "set", "dev.airoid.app", "MANAGE_ONGOING_CALLS", "allow"])
         let remote = "/data/local/tmp/airoid-calltest.jar"
         _ = try run(adb, ["-s", serial, "push", jar.path, remote])
 
@@ -126,10 +131,11 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
             let samples = UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))
             try? speaker.write(contentsOf: samples.map(muted.withLock({ $0 }) ? { _ in 0 } : toInt16).withUnsafeBufferPointer { Data(buffer: $0) })
         }
+        let onLive = onLive
         fromPhone.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty { return handle.readabilityHandler = nil }
-            ready.withLock { $0 = true }
+            if !ready.withLock({ was in defer { was = true }; return was }) { onLive(true) }
             let samples = rest.withLock { rest -> [Int16] in
                 rest += data
                 let count = rest.count / 2
@@ -150,7 +156,8 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
             if data.isEmpty { return handle.readabilityHandler = nil }
             NSLog("Airoid helper: %@", String(decoding: data, as: UTF8.self))
         }
-        process.terminationHandler = { [queue, weak self] _ in
+        process.terminationHandler = { [queue, onLive, weak self] _ in
+            onLive(false)
             queue.async { [weak self] in
                 if self?.stopped == false { self?.onProblem("Call sound stopped. It stays on the phone.") }
             }
