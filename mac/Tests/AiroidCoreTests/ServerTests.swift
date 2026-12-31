@@ -72,6 +72,8 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     let token = try #require(query.first { $0.name == "token" }?.value)
     let phone = Phone(phoneID, pins: mac), stranger = Phone(strangerID, pins: mac)
 
+    #expect(query.first { $0.name == "port" }?.value == "\(box.state.port)")
+    #expect(query.first { $0.name == "host" }?.value?.split(separator: ".").count == 4)
     #expect(await stranger.connects(port: box.state.port, token: "wrong") == false)
     #expect(await stranger.connects(port: box.state.port, token: nil) == false)
     #expect(await Phone(phoneID, pins: "00").connects(port: box.state.port, token: token) == false)

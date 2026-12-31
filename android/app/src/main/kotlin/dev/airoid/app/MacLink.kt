@@ -57,7 +57,8 @@ class MacLink private constructor(context: Context) {
     private fun log(message: String) { Log.i("Airoid", message) }
 
     fun pair(code: PairingCode) {
-        prefs.edit().putString("fp", code.fingerprint).putString("token", code.token).apply()
+        prefs.edit().putString("fp", code.fingerprint).putString("token", code.token)
+            .putString("host", code.host).putInt("port", code.port).apply()
         if (running) restart()
     }
 

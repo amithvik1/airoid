@@ -220,11 +220,30 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         var state = State()
         state.connected = phone != nil
         state.phoneName = phoneName
-        state.pairingCode = pairing.token.map { "airoid://pair?fp=\(identity.fingerprint)&token=\($0)" }
         state.port = listener?.port?.rawValue ?? 0
+        // With the address in the code, pairing does not depend on the phone finding the Mac by name.
+        let address = Self.address().map { "&host=\($0)&port=\(state.port)" } ?? ""
+        state.pairingCode = pairing.token.map { "airoid://pair?fp=\(identity.fingerprint)&token=\($0)\(address)" }
         state.error = error
         state.call = call
         onChange(state)
+    }
+
+    /// This Mac's IPv4 address on Wi-Fi or Ethernet.
+    private static func address() -> String? {
+        var list: UnsafeMutablePointer<ifaddrs>?
+        guard getifaddrs(&list) == 0 else { return nil }
+        defer { freeifaddrs(list) }
+        for interface in sequence(first: list, next: { $0?.pointee.ifa_next }).compactMap({ $0?.pointee }) {
+            var host = [CChar](repeating: 0, count: Int(NI_MAXHOST))
+            guard String(cString: interface.ifa_name).hasPrefix("en"), let socket = interface.ifa_addr,
+                  socket.pointee.sa_family == UInt8(AF_INET),
+                  getnameinfo(socket, socklen_t(socket.pointee.sa_len), &host, socklen_t(host.count), nil, 0, NI_NUMERICHOST) == 0
+            else { continue }
+            let text = String(decoding: host.prefix { $0 != 0 }.map { UInt8(bitPattern: $0) }, as: UTF8.self)
+            if !text.hasPrefix("169.254.") { return text }
+        }
+        return nil
     }
 
     private static func peerFingerprint(_ connection: NWConnection) -> String? {
