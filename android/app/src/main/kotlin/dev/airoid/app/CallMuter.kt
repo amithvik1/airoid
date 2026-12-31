@@ -1,12 +1,14 @@
 package dev.airoid.app
 
+import android.os.Handler
+import android.os.Looper
 import android.telecom.Call
 import android.telecom.CallAudioState
 import android.telecom.InCallService
 
 /**
  * Presses the phone's own mute while the Mac is the microphone, so the caller does not hear
- * themselves. Android binds this during calls if the app has MANAGE_ONGOING_CALLS, which the
+ * themselves; also presses keys during the call. Android binds this during calls if the app has MANAGE_ONGOING_CALLS, which the
  * Mac grants over adb.
  */
 class CallMuter : InCallService() {
@@ -20,6 +22,22 @@ class CallMuter : InCallService() {
                 field = value
                 service?.setMuted(value)
             }
+
+        private val main = Handler(Looper.getMainLooper())
+        private var sounding: Call? = null
+        private val quiet = Runnable { sounding?.stopDtmfTone(); sounding = null }
+
+        /** A key pressed on the Mac, for "press 1 for..." menus. */
+        @Suppress("DEPRECATION") // Call.details.state needs API 31, which is the minimum, but reads the same
+        fun tone(digit: String) {
+            val key = toneKey(digit) ?: return
+            val call = service?.calls?.firstOrNull { it.state == Call.STATE_ACTIVE } ?: return
+            main.removeCallbacks(quiet)
+            quiet.run()
+            call.playDtmfTone(key)
+            sounding = call
+            main.postDelayed(quiet, 200)
+        }
     }
 
     private val callback = object : Call.Callback() {

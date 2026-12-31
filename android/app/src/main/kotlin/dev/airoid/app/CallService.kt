@@ -97,6 +97,7 @@ class CallService : Service() {
                 "end" -> telecom.endCall()
                 "dial" -> dial(telecom, message.optString("number"))
                 "contacts" -> sendContacts()
+                "dtmf" -> CallMuter.tone(message.optString("digit"))
                 "mute" -> CallMuter.wanted = message.optString("on") == "1"
             }
         } catch (e: SecurityException) {

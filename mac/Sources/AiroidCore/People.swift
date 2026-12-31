@@ -1,0 +1,46 @@
+// Contacts as one row a person, and the calls this Mac has seen.
+import Foundation
+
+extension Server {
+    public struct Contact: Sendable, Hashable {
+        public var name: String
+        public var numbers: [String]
+        public init(name: String, numbers: [String]) { self.name = name; self.numbers = numbers }
+    }
+
+    public struct Recent: Sendable, Hashable, Codable, Identifiable {
+        public enum Kind: String, Sendable, Codable { case incoming, outgoing, missed }
+        public var id = UUID()
+        public var name: String
+        public var number: String
+        public var date = Date()
+        public var kind: Kind
+        public init(name: String, number: String, kind: Kind) {
+            self.name = name; self.number = number; self.kind = kind
+        }
+    }
+
+    /// The same phone, however it is written: with or without the country code, spaces or brackets.
+    // shortcut: compares the last 10 digits, so numbers that differ only in country code count as one.
+    public static func numberKey(_ number: String) -> String {
+        let digits = number.filter { $0.isNumber || $0 == "*" || $0 == "#" }
+        return String(digits.suffix(10))
+    }
+
+    /// One entry a name, holding each of its numbers once, in the order first seen.
+    static func people(_ rows: [(name: String, number: String)]) -> [Contact] {
+        var people: [Contact] = [], at: [String: Int] = [:], seen: Set<String> = []
+        for row in rows {
+            let name = row.name.trimmingCharacters(in: .whitespaces)
+            let person = name.lowercased()
+            guard !name.isEmpty, seen.insert(person + "\t" + numberKey(row.number)).inserted else { continue }
+            if let index = at[person] {
+                people[index].numbers.append(row.number)
+            } else {
+                at[person] = people.count
+                people.append(Contact(name: name, numbers: [row.number]))
+            }
+        }
+        return people
+    }
+}

@@ -11,7 +11,6 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     private let onProblem: @Sendable (String) -> Void
     private let onLive: @Sendable (Bool) -> Void  // sound is flowing through the Mac
     private var voice: VoiceIO?
-    private var onSpeaker = false
     private var micVolume: (device: AudioDeviceID, volume: Float32)?  // to give back
     private let muted = OSAllocatedUnfairLock(initialState: false)
     private var process: Process?
@@ -32,23 +31,6 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     }
 
     func setMuted(_ on: Bool) { muted.withLock { $0 = on } }
-
-    /// On: the Mac's own speakers, even with headphones connected. Off: the system's output.
-    func setSpeaker(_ on: Bool) {
-        queue.async {
-            self.onSpeaker = on
-            self.route()
-        }
-    }
-
-    private func route() {
-        guard let voice, let device = onSpeaker ? builtInSpeaker() : defaultDevice(kAudioHardwarePropertyDefaultOutputDevice) else { return }
-        do {
-            try voice.setOutput(device)
-        } catch {
-            onProblem("Could not change the speaker: \(error.localizedDescription)")
-        }
-    }
 
     /// A quiet mic setting makes the user faint for the caller: raised for the call, then put back.
     private func raiseMicVolume() {
@@ -161,31 +143,12 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         raiseMicVolume()
         try voice.start()
         self.voice = voice
-        if onSpeaker { route() }
     }
 
     private func defaultDevice(_ selector: AudioObjectPropertySelector) -> AudioDeviceID? {
         var address = property(selector)
         var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
         return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr ? device : nil
-    }
-
-    private func builtInSpeaker() -> AudioDeviceID? {
-        var address = property(kAudioHardwarePropertyDevices)
-        let system = AudioObjectID(kAudioObjectSystemObject)
-        var size = UInt32(0)
-        guard AudioObjectGetPropertyDataSize(system, &address, 0, nil, &size) == noErr else { return nil }
-        var devices = [AudioDeviceID](repeating: 0, count: Int(size) / MemoryLayout<AudioDeviceID>.size)
-        guard AudioObjectGetPropertyData(system, &address, 0, nil, &size, &devices) == noErr else { return nil }
-        return devices.first { device in
-            var transport = property(kAudioDevicePropertyTransportType)
-            var kind = UInt32(0), length = UInt32(MemoryLayout<UInt32>.size)
-            var streams = property(kAudioDevicePropertyStreams, scope: kAudioDevicePropertyScopeOutput)
-            var bytes = UInt32(0)
-            return AudioObjectGetPropertyData(device, &transport, 0, nil, &length, &kind) == noErr
-                && kind == kAudioDeviceTransportTypeBuiltIn
-                && AudioObjectGetPropertyDataSize(device, &streams, 0, nil, &bytes) == noErr && bytes > 0
-        }
     }
 
     private func property(_ selector: AudioObjectPropertySelector,

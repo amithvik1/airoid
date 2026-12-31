@@ -11,6 +11,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var error: String?
         public var call: Call?           // what the popup shows
         public var contacts: [Contact] = []
+        public var recents: [Recent] = []  // newest first
         public var dialProblem: String?
         public init() {}
     }
@@ -20,11 +21,6 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var number: String
         public var answered: Date?       // nil while ringing
         public var outgoing = false      // dialled from this Mac
-    }
-
-    public struct Contact: Sendable, Hashable {
-        public var name: String
-        public var number: String
     }
 
     private let queue = DispatchQueue(label: "airoid.server")
@@ -39,6 +35,11 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var call: Call?
     private var answeredHere = false
     private var contacts: [Contact] = []
+    private var rows: [(name: String, number: String)] = []  // the phone's list, as sent
+    private var names: [String: String] = [:]  // by `numberKey`
+    private var recents: [Recent] = []
+    private var current: Recent?  // the call to add to `recents` once it ends
+    private let recentsFile: URL
     private var dialProblem: String?
     private var dialling: UUID?  // a dial the phone has not confirmed yet
     private let addressFile: URL  // the phone's last IP address
@@ -49,6 +50,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         identity = try Identity.loadOrCreate(in: folder)
         pairing = Pairing(folder: folder)
         addressFile = folder.appending(path: "phone-address.txt")
+        recentsFile = folder.appending(path: "recents.json")
+        recents = (try? JSONDecoder().decode([Recent].self, from: Data(contentsOf: recentsFile))) ?? []
         self.onChange = onChange
     }
 
@@ -131,7 +134,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public func pairNewPhone() {
         queue.async {
             self.pairing.forget()
-            self.contacts = []
+            self.rows = []
+            self.setContacts()
             try? FileManager.default.removeItem(at: self.addressFile)
             self.phone?.cancel()
             self.publish()
@@ -155,6 +159,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.dialProblem = nil
             self.answeredHere = true
             self.call = Call(name: name, number: number, outgoing: true)
+            self.current = Recent(name: name, number: number, kind: .outgoing)
             self.send(["type": "dial", "number": number], on: phone)
             self.publish()
             // A dial the phone never confirms must not claim the sound of a later call.
@@ -171,6 +176,36 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
+    /// Presses a key during a call, for menus that ask for one.
+    public func tone(_ digit: String) {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "dtmf", "digit": digit], on: phone) }
+        }
+    }
+
+    public func clearRecents() {
+        queue.async {
+            self.recents = []
+            self.saveRecents()
+            self.publish()
+        }
+    }
+
+    private func finishCall() {
+        guard var done = current else { return }
+        current = nil
+        if done.name.isEmpty { done.name = name(of: done.number) }
+        recents = Array(([done] + recents).prefix(200))
+        saveRecents()
+    }
+
+    private func saveRecents() {
+        try? JSONEncoder().encode(recents).write(to: recentsFile, options: .atomic)
+        try? FileManager.default.setAttributes([.posixPermissions: 0o600], ofItemAtPath: recentsFile.path)
+    }
+
+    private func name(of number: String) -> String { names[Self.numberKey(number)] ?? "" }
+
     public func requestContacts() {
         queue.async {
             if let phone = self.phone { self.send(["type": "contacts"], on: phone) }
@@ -181,6 +216,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         dialling = nil
         answeredHere = false
         call = nil
+        current = nil
         dialProblem = "The phone could not place the call. Open Airoid on it and allow calls."
         publish()
     }
@@ -206,13 +242,19 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         switch message["state"] {
         case "ringing":
             call = new
+            // The number can arrive in a second report.
+            if current == nil { current = Recent(name: new.name, number: new.number, kind: .missed) }
+            if !new.number.isEmpty { current?.name = new.name; current?.number = new.number }
         case "active" where answeredHere:  // a call answered on the phone stays on the phone
             var active = call ?? new
             active.answered = active.answered ?? Date()
             call = active
+            if current?.kind == .missed { current?.kind = .incoming }
         case "active":
             call = nil
+            if current?.kind == .missed { current?.kind = .incoming }
         default:
+            finishCall()
             call = nil
             answeredHere = false
         }
@@ -221,12 +263,23 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
 
     /// The list comes in parts, one "name<tab>number" a line.
     private func add(contacts message: [String: String]) {
-        if message["first"] != nil { contacts = [] }
-        for line in (message["list"] ?? "").split(separator: "\n") where contacts.count < 20_000 {
+        if message["first"] != nil { rows = [] }
+        for line in (message["list"] ?? "").split(separator: "\n") where rows.count < 20_000 {
             let parts = line.split(separator: "\t", maxSplits: 1).map(String.init)
-            if parts.count == 2 { contacts.append(Contact(name: parts[0], number: parts[1])) }
+            if parts.count == 2 { rows.append((parts[0], parts[1])) }
         }
+        setContacts()
         publish()
+    }
+
+    private func setContacts() {
+        contacts = Self.people(rows)
+        names = [:]
+        for person in contacts {
+            for number in person.numbers where names[Self.numberKey(number)] == nil {
+                names[Self.numberKey(number)] = person.name
+            }
+        }
     }
 
     private func accept(_ connection: NWConnection) {
@@ -239,7 +292,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             case .failed, .waiting: connection.cancel()
             case .cancelled:
                 self.connections[id] = nil
-                if self.phone === connection { self.phone = nil; self.call = nil; self.publish() }
+                if self.phone === connection { self.phone = nil; self.call = nil; self.finishCall(); self.publish() }
             default: break
             }
         }
@@ -265,6 +318,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.phoneName = String((message["name"] ?? "Phone").prefix(60))
             self.send(["type": "ok", "name": Host.current().localizedName ?? "Mac"], on: connection)
             self.listen(on: connection)
+            self.send(["type": "contacts"], on: connection)  // names for numbers, before the first call
             self.publish()
         }
     }
@@ -294,7 +348,14 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         state.pairingCode = pairing.token.map { "airoid://pair?fp=\(identity.fingerprint)&token=\($0)\(address)" }
         state.error = error
         state.call = call
+        // A number dialled or received without a name gets the contact's.
+        if let call, call.name.isEmpty { state.call?.name = name(of: call.number) }
         state.contacts = contacts
+        state.recents = recents.map { recent in
+            var recent = recent
+            if recent.name.isEmpty { recent.name = name(of: recent.number) }
+            return recent
+        }
         state.dialProblem = dialProblem
         onChange(state)
     }

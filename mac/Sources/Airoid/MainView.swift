@@ -1,17 +1,13 @@
 // The window and settings, built from standard macOS controls so they follow the system's look.
+import AiroidCore
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
 struct MainView: View {
     let model: Model
-    @State private var section: Section? = .keypad
-
-    private enum Section: String, CaseIterable, Identifiable {
-        case keypad = "Keypad", contacts = "Contacts"
-        var id: Self { self }
-        var symbol: String { self == .keypad ? "circle.grid.3x3.fill" : "person.crop.circle" }
-    }
+    @State private var pick: Pick?
+    @State private var number = ""
 
     var body: some View {
         Group {
@@ -19,36 +15,36 @@ struct MainView: View {
                 pairing(code)
             } else {
                 NavigationSplitView {
-                    List(Section.allCases, selection: $section) { Label($0.rawValue, systemImage: $0.symbol) }
-                        .navigationSplitViewColumnWidth(min: 160, ideal: 180)
-                        .safeAreaInset(edge: .bottom) { status }
+                    Sidebar(model: model, pick: $pick)
+                        .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
                 } detail: {
                     Group {
-                        if section == .contacts { ContactsView(model: model) } else { KeypadView(model: model) }
+                        if let person { PersonView(model: model, person: person) } else { KeypadView(model: model, number: $number) }
                     }
-                    .navigationTitle((section ?? .keypad).rawValue)
+                    .navigationTitle(person == nil ? "Keypad" : "")
                     .toolbar {
+                        Button { pick = nil } label: { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
+                            .disabled(person == nil).help("Keypad")
                         SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings")
                     }
                     .safeAreaInset(edge: .bottom) { problems }
                 }
             }
         }
-        .frame(minWidth: 620, minHeight: 540)
+        .frame(minWidth: 640, minHeight: 600)
+        .onAppear { model.loadContacts() }
     }
 
-    private var status: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            HStack(spacing: 6) {
-                Circle().fill(model.state.connected ? .green : .secondary).frame(width: 8, height: 8)
-                    .accessibilityHidden(true)
-                Text(model.state.connected ? model.state.phoneName : "Waiting for your phone").lineLimit(2)
-            }
-            if !model.state.connected { Button("Search Again") { model.search() }.buttonStyle(.link) }
+    private var person: Server.Contact? {
+        switch pick {
+        case .person(let person): return person
+        case .recent(let id):
+            guard let recent = model.state.recents.first(where: { $0.id == id }) else { return nil }
+            let key = Server.numberKey(recent.number)
+            return model.state.contacts.first { $0.numbers.contains { Server.numberKey($0) == key } }
+                ?? Server.Contact(name: recent.name.isEmpty ? recent.number : recent.name, numbers: [recent.number])
+        case nil: return nil
         }
-        .font(.callout)
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(12)
     }
 
     @ViewBuilder private var problems: some View {
@@ -103,6 +99,9 @@ struct SettingsView: View {
                     preview?.play()
                 }
                 LabeledContent("Your own sound") { Button("Choose File…") { chooseRingtone() } }
+                LabeledContent("Recent calls on this Mac") {
+                    Button("Clear") { model.clearRecents() }.disabled(model.state.recents.isEmpty)
+                }
             }
             Section("Phone") {
                 LabeledContent("Status", value: model.state.connected ? "Connected to \(model.state.phoneName)" : "Not connected")

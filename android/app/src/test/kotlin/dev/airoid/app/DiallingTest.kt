@@ -19,4 +19,10 @@ class DiallingTest {
         assertEquals(listOf("A b\t1 2\n"), contactParts(listOf("A\tb" to "1 2", "A b" to "12", "" to "3")))
         assertEquals(listOf(""), contactParts(emptyList()))
     }
+
+    @Test fun onlyDialPadKeysMakeTones() {
+        assertEquals('#', toneKey("#"))
+        assertNull(toneKey("12"))
+        assertNull(toneKey("a"))
+    }
 }

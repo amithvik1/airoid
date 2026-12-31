@@ -32,6 +32,15 @@ final class CallPopup {
         }
         panel.orderFrontRegardless()
         self.panel = panel
+        // The keypad makes the banner taller: grow downwards from the same corner.
+        view.rootView.resized = { [weak panel, weak view] in
+            DispatchQueue.main.async {
+                guard let panel, let view else { return }
+                let size = view.fittingSize, frame = panel.frame
+                panel.setFrame(NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height),
+                               display: true)
+            }
+        }
     }
 
     private func ring(_ on: Bool) {
@@ -53,13 +62,29 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
 
 private struct CallView: View {
     let model: Model
+    var resized: () -> Void = {}
+    @State private var keypad = false
+    @State private var typed = ""
 
     var body: some View {
         let call = model.state.call
+        VStack(spacing: 12) {
+            banner(call)
+            if keypad, call?.answered != nil {
+                Text(typed.isEmpty ? " " : typed).font(.system(.title3, design: .rounded)).lineLimit(1).truncationMode(.head)
+                KeyGrid(size: 48) { typed += $0; model.tone($0) }
+            }
+        }
+        .padding(14)
+        .frame(width: 344)
+        .modifier(BannerBackground())
+        .padding(12)  // room for the shadow
+        .onChange(of: keypad) { resized() }
+    }
+
+    private func banner(_ call: Server.Call?) -> some View {
         HStack(spacing: 12) {
-            Image(systemName: "person.fill").font(.system(size: 22)).foregroundStyle(.white)
-                .frame(width: 44, height: 44).background(Color.gray.gradient, in: Circle())
-                .accessibilityHidden(true)
+            Avatar(name: call?.name ?? "", size: 44)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title(call)).font(.headline).lineLimit(1)
                 Group {
@@ -76,17 +101,13 @@ private struct CallView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if call?.answered != nil {
                 round("mic.slash.fill", model.muted ? Color.accentColor : Color.gray, model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
-                round("speaker.wave.3.fill", model.speaker ? Color.accentColor : Color.gray,
-                      model.speaker ? "Speaker off" : "Speaker on") { model.speaker.toggle() }
+                round("circle.grid.3x3.fill", keypad ? Color.accentColor : Color.gray,
+                      keypad ? "Hide keypad" : "Keypad") { keypad.toggle() }
             }
             let ringing = call?.answered == nil && call?.outgoing != true
             round("phone.down.fill", Color.red, ringing ? "Decline" : "Hang up") { model.end() }
             if ringing { round("phone.fill", Color.green, "Answer") { model.answer() } }
         }
-        .padding(14)
-        .frame(width: 344)
-        .modifier(BannerBackground())
-        .padding(12)  // room for the shadow
     }
 
     private func title(_ call: Server.Call?) -> String {

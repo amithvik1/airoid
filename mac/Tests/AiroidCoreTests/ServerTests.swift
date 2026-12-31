@@ -109,6 +109,8 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
         return text
     }
 
+    _ = try await command()  // the request for contacts
+
     try await report("ringing")
     try await until { $0?.name == "Priya" && $0?.answered == nil }
     server.answer()
@@ -142,8 +144,7 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
         return text
     }
 
-    server.requestContacts()
-    #expect(try await command().contains("contacts"))
+    #expect(try await command().contains("contacts"), "asked for on connecting")
     try await socket.send(.string(#"{"type":"contacts","first":"1","list":"Priya\t123\n"}"#))
     try await socket.send(.string(#"{"type":"contacts","list":"Ravi\t456\n"}"#))
     try await until { $0.contacts.map(\.name) == ["Priya", "Ravi"] }
@@ -164,4 +165,21 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     try await socket.send(.string(#"{"type":"contacts","first":"1","list":""}"#))
     try await until { $0.contacts.isEmpty }
     #expect(box.state.call == nil, "a failed dial must not claim the next call")
+    try await socket.send(.string(#"{"type":"call","state":"idle"}"#))
+
+    // A dialled number that is in the contacts goes by its name, however it is written.
+    try await socket.send(.string(#"{"type":"contacts","first":"1","list":"Meera\t+91 98765 43210\n"}"#))
+    try await until { !$0.contacts.isEmpty }
+    server.dial("9876543210")
+    _ = try await command()
+    try await until { $0.call?.name == "Meera" }
+    try await socket.send(.string(#"{"type":"call","state":"active"}"#))
+    try await socket.send(.string(#"{"type":"call","state":"idle"}"#))
+    try await until { $0.recents.first?.name == "Meera" && $0.recents.first?.kind == .outgoing }
+
+    try await socket.send(.string(#"{"type":"call","state":"ringing"}"#))
+    try await socket.send(.string(#"{"type":"call","state":"ringing","number":"555"}"#))
+    try await socket.send(.string(#"{"type":"call","state":"idle"}"#))
+    try await until { $0.recents.first?.number == "555" && $0.recents.first?.kind == .missed }
+    #expect(box.state.recents.map(\.number) == ["555", "9876543210", "123"], "failed dials are not listed")
 }

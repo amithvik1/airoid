@@ -11,7 +11,6 @@ final class Model {
     private var audio: CallAudio?
     var audioProblem: String?
     var muted = false { didSet { audio?.setMuted(muted) } }
-    var speaker = false { didSet { audio?.setSpeaker(speaker) } }
 
     init() {
         AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
@@ -34,6 +33,9 @@ final class Model {
     func pairNewPhone() { server?.pairNewPhone() }
     func dial(_ number: String, name: String = "") { server?.dial(number, name: name) }
     func loadContacts() { server?.requestContacts() }
+    func clearRecents() { server?.clearRecents() }
+    func tone(_ digit: String) { server?.tone(digit) }
+    var canCall: Bool { state.connected && state.call == nil }
     /// Sound is on the Mac exactly while a call answered here is running.
     private func followCall() {
         if state.call?.answered == nil {
@@ -41,7 +43,6 @@ final class Model {
             audio = nil
             audioProblem = nil
             muted = false
-            speaker = false
         } else if audio == nil {
             let server = server
             let audio = CallAudio(model: state.phoneName, onLive: { server?.mutePhone($0) }) { [weak self] problem in
@@ -73,7 +74,7 @@ struct AiroidApp: App {
         Window("Airoid", id: "main") {
             MainView(model: model)
         }
-        .defaultSize(width: 680, height: 580)
+        .defaultSize(width: 760, height: 640)
         .windowResizability(.contentMinSize)
         .defaultLaunchBehavior(.presented)
         Settings {

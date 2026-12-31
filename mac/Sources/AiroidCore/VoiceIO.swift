@@ -96,12 +96,6 @@ public final class VoiceIO: @unchecked Sendable {
         try microphone.start()
     }
 
-    public func setOutput(_ device: AudioDeviceID) throws {
-        speaker.stop()
-        try speaker.outputNode.auAudioUnit.setDeviceID(device)
-        try speaker.start()
-    }
-
     public func stop() {
         microphone.stop()
         speaker.stop()
