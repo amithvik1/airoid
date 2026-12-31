@@ -8,6 +8,7 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
 cp Resources/Airoid.icns "$app/Contents/Resources/"
+cp Sources/CSpeex/COPYING "$app/Contents/Resources/SpeexDSP-LICENSE.txt"  # its BSD licence asks for this
 # shortcut: the phone helper still lives with the audio test; give it its own folder before release.
 sh ../spike/calltest/run.sh build
 cp ../spike/calltest/build/calltest.jar "$app/Contents/Resources/"

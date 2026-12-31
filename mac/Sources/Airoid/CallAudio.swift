@@ -5,18 +5,14 @@ import AiroidCore
 import CoreAudio
 import os
 
-private func toFloat(_ sample: Int16) -> Float { Float(sample) / 32768 }
-private func toInt16(_ sample: Float) -> Int16 { Int16(max(-32768, min(32767, sample * 32768))) }
-
 final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     private let queue = DispatchQueue(label: "airoid.audio")
     private let model: String
     private let onProblem: @Sendable (String) -> Void
     private let onLive: @Sendable (Bool) -> Void  // sound is flowing through the Mac
-    private var microphone: AVAudioEngine?
-    private var output: AVAudioEngine?  // apart from the microphone's, so it can change device
-    private var player: AVAudioPlayerNode?
+    private var voice: VoiceIO?
     private var onSpeaker = false
+    private var micVolume: (device: AudioDeviceID, volume: Float32)?  // to give back
     private let muted = OSAllocatedUnfairLock(initialState: false)
     private var process: Process?
     private var input: FileHandle?
@@ -46,24 +42,37 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     }
 
     private func route() {
-        guard let output, let player, let device = onSpeaker ? builtInSpeaker() : defaultOutput() else { return }
-        player.stop()
-        output.stop()
+        guard let voice, let device = onSpeaker ? builtInSpeaker() : defaultDevice(kAudioHardwarePropertyDefaultOutputDevice) else { return }
         do {
-            try output.outputNode.auAudioUnit.setDeviceID(device)
-            try output.start()
-            player.play()
+            try voice.setOutput(device)
         } catch {
             onProblem("Could not change the speaker: \(error.localizedDescription)")
         }
+    }
+
+    /// A quiet mic setting makes the user faint for the caller: raised for the call, then put back.
+    private func raiseMicVolume() {
+        var address = property(kAudioDevicePropertyVolumeScalar, scope: kAudioDevicePropertyScopeInput)
+        var volume = Float32(0), size = UInt32(MemoryLayout<Float32>.size)
+        guard let device = defaultDevice(kAudioHardwarePropertyDefaultInputDevice),
+              AudioObjectGetPropertyData(device, &address, 0, nil, &size, &volume) == noErr, volume < 0.75 else { return }
+        var wanted = Float32(0.75)
+        if AudioObjectSetPropertyData(device, &address, 0, nil, size, &wanted) == noErr { micVolume = (device, volume) }
+    }
+
+    private func restoreMicVolume() {
+        guard var (device, volume) = micVolume else { return }
+        var address = property(kAudioDevicePropertyVolumeScalar, scope: kAudioDevicePropertyScopeInput)
+        AudioObjectSetPropertyData(device, &address, 0, nil, UInt32(MemoryLayout<Float32>.size), &volume)
+        micVolume = nil
     }
 
     /// The helper ends by itself once its input closes, and gives the phone its sound back.
     func stop() {
         queue.async {
             self.stopped = true
-            self.microphone?.stop()
-            self.output?.stop()
+            self.voice?.stop()
+            self.restoreMicVolume()
             try? self.input?.close()
             if let process = self.process {
                 self.queue.asyncAfter(deadline: .now() + 10) { if process.isRunning { process.terminate() } }
@@ -105,32 +114,16 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         process.standardError = messages
         signal(SIGPIPE, SIG_IGN)
 
-        let engine = AVAudioEngine(), output = AVAudioEngine(), player = AVAudioPlayerNode()
-        let wire = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
-        output.attach(player)
-        output.connect(player, to: output.mainMixerNode, format: wire)
-        let mic = engine.inputNode.outputFormat(forBus: 0)
-        guard mic.sampleRate > 0, let resample = AVAudioConverter(from: mic, to: wire) else { throw Problem("No microphone found.") }
-
         let ready = OSAllocatedUnfairLock(initialState: false)  // the helper has started
-        let queued = OSAllocatedUnfairLock(initialState: 0)     // samples waiting to be played
         let rest = OSAllocatedUnfairLock(initialState: Data())
         let speaker = toPhone.fileHandleForWriting
         let muted = muted
-        let gate = OSAllocatedUnfairLock(initialState: EchoGate())
-        engine.inputNode.installTap(onBus: 0, bufferSize: 1024, format: mic) { buffer, _ in
+        let voice = VoiceIO { _, clean in
             // Sound sent before the helper reads would queue up and stay as delay.
             guard ready.withLock({ $0 }) else { return }
-            let size = AVAudioFrameCount(Double(buffer.frameLength) * 16000 / mic.sampleRate) + 32
-            let out = AVAudioPCMBuffer(pcmFormat: wire, frameCapacity: size)!
-            nonisolated(unsafe) var next: AVAudioPCMBuffer? = buffer
-            resample.convert(to: out, error: nil) { _, status in
-                defer { next = nil }
-                status.pointee = next == nil ? .noDataNow : .haveData
-                return next
-            }
-            let samples = UnsafeBufferPointer(start: out.floatChannelData![0], count: Int(out.frameLength))
-            try? speaker.write(contentsOf: samples.map { [gain = muted.withLock({ $0 }) ? 0 : gate.withLock({ $0.gain(at: ProcessInfo.processInfo.systemUptime) })] in toInt16($0 * gain) }.withUnsafeBufferPointer { Data(buffer: $0) })
+            let silent = muted.withLock { $0 }
+            let samples = silent ? [Int16](repeating: 0, count: clean.count) : clean
+            try? speaker.write(contentsOf: samples.withUnsafeBufferPointer { Data(buffer: $0) })
         }
         let onLive = onLive
         fromPhone.fileHandleForReading.readabilityHandler = { handle in
@@ -144,20 +137,16 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
                 rest = Data(rest.dropFirst(count * 2))
                 return samples
             }
-            // Over 300 ms already waiting: drop, or the delay only grows.
-            guard !samples.isEmpty, queued.withLock({ $0 }) < 4800 else { return }
-            let buffer = AVAudioPCMBuffer(pcmFormat: wire, frameCapacity: AVAudioFrameCount(samples.count))!
-            buffer.frameLength = buffer.frameCapacity
-            for (index, sample) in samples.enumerated() { buffer.floatChannelData![0][index] = toFloat(sample) }
-            let wait = Double(queued.withLock { $0 }) / 16000
-            gate.withLock { $0.play(samples, after: wait, at: ProcessInfo.processInfo.systemUptime) }
-            queued.withLock { $0 += samples.count }
-            player.scheduleBuffer(buffer) { queued.withLock { $0 -= samples.count } }
+            voice.receive(samples)
         }
+        // What the phone helper reports, kept for the last call: the place to look when it sounds wrong.
+        let log = URL.applicationSupportDirectory.appending(path: "Airoid/call.log")
+        FileManager.default.createFile(atPath: log.path, contents: nil)
+        let notes = try? FileHandle(forWritingTo: log)
         messages.fileHandleForReading.readabilityHandler = { handle in
             let data = handle.availableData
             if data.isEmpty { return handle.readabilityHandler = nil }
-            NSLog("Airoid helper: %@", String(decoding: data, as: UTF8.self))
+            try? notes?.write(contentsOf: data)
         }
         process.terminationHandler = { [queue, onLive, weak self] _ in
             onLive(false)
@@ -169,17 +158,14 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         try process.run()
         self.process = process
         input = speaker
-        try engine.start()
-        microphone = engine
-        try output.start()
-        player.play()
-        self.output = output
-        self.player = player
+        raiseMicVolume()
+        try voice.start()
+        self.voice = voice
         if onSpeaker { route() }
     }
 
-    private func defaultOutput() -> AudioDeviceID? {
-        var address = property(kAudioHardwarePropertyDefaultOutputDevice)
+    private func defaultDevice(_ selector: AudioObjectPropertySelector) -> AudioDeviceID? {
+        var address = property(selector)
         var device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
         return AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address, 0, nil, &size, &device) == noErr ? device : nil
     }

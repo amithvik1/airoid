@@ -1,0 +1,109 @@
+// The Mac's mic and speaker during a call. All sound crossing this file is 16 kHz mono.
+@preconcurrency import AVFoundation
+import CoreAudio
+import os
+
+/// The caller's voice waiting for the speaker.
+struct Playback {
+    private var waiting: [Int16] = []
+    private var filling = true
+
+    mutating func add(_ samples: [Int16]) {
+        // Over 300 ms already waiting: drop, or the delay only grows.
+        if waiting.count < 4800 { waiting += samples }
+    }
+
+    /// Exactly `count` samples, silence where there is nothing to play.
+    mutating func take(_ count: Int) -> [Int16] {
+        // After running dry, collect 40 ms first, so uneven arrival does not chop words up.
+        if filling, waiting.count < 640 { return [Int16](repeating: 0, count: count) }
+        let found = min(count, waiting.count)
+        let out = waiting.prefix(found) + repeatElement(0, count: count - found)
+        waiting.removeFirst(found)
+        filling = waiting.isEmpty
+        return Array(out)
+    }
+}
+
+public final class VoiceIO: @unchecked Sendable {
+    private struct State {
+        var playback = Playback()
+        let echo = EchoCanceller()
+    }
+
+    private let microphone = AVAudioEngine()
+    private let speaker = AVAudioEngine()  // apart from the microphone's, so it can change device
+    private let state = OSAllocatedUnfairLock(uncheckedState: State())
+    private let queue = DispatchQueue(label: "airoid.mic", qos: .userInteractive)
+    private let onMic: @Sendable (_ raw: [Int16], _ clean: [Int16]) -> Void
+
+    public init(onMic: @escaping @Sendable (_ raw: [Int16], _ clean: [Int16]) -> Void) {
+        self.onMic = onMic
+    }
+
+    /// The caller's voice.
+    public func receive(_ samples: [Int16]) {
+        state.withLockUnchecked { $0.playback.add(samples) }
+    }
+
+    public func start() throws {
+        let wire = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
+        let source = AVAudioSourceNode(format: wire) { [state] _, _, frames, list in
+            let samples = state.withLockUnchecked { state in
+                let samples = state.playback.take(Int(frames))
+                state.echo.play(samples)  // exactly what the speaker gets
+                return samples
+            }
+            let out = UnsafeMutableAudioBufferListPointer(list)[0].mData!.assumingMemoryBound(to: Float.self)
+            for (index, sample) in samples.enumerated() { out[index] = Float(sample) / 32768 }
+            return noErr
+        }
+        speaker.attach(source)
+        speaker.connect(source, to: speaker.mainMixerNode, format: wire)
+
+        let format = microphone.inputNode.outputFormat(forBus: 0)
+        let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!
+        guard format.sampleRate > 0, let resample = AVAudioConverter(from: mono, to: wire) else {
+            throw NSError(domain: "Airoid", code: 1, userInfo: [NSLocalizedDescriptionKey: "No microphone found."])
+        }
+        // A sink gets the mic every 10 ms or so; a tap only every 100 ms, which broke up the voice.
+        let sink = AVAudioSinkNode { [queue, state, onMic] _, frames, list in
+            let first = UnsafeMutableAudioBufferListPointer(UnsafeMutablePointer(mutating: list))[0]
+            let copy = Array(UnsafeBufferPointer(start: first.mData!.assumingMemoryBound(to: Float.self), count: Int(frames)))
+            queue.async {
+                let input = AVAudioPCMBuffer(pcmFormat: mono, frameCapacity: AVAudioFrameCount(copy.count))!
+                input.frameLength = input.frameCapacity
+                input.floatChannelData![0].update(from: copy, count: copy.count)
+                let size = AVAudioFrameCount(Double(copy.count) * 16000 / mono.sampleRate) + 32
+                let output = AVAudioPCMBuffer(pcmFormat: wire, frameCapacity: size)!
+                nonisolated(unsafe) var next: AVAudioPCMBuffer? = input
+                resample.convert(to: output, error: nil) { _, status in
+                    defer { next = nil }
+                    status.pointee = next == nil ? .noDataNow : .haveData
+                    return next
+                }
+                let raw = UnsafeBufferPointer(start: output.floatChannelData![0], count: Int(output.frameLength))
+                    .map { Int16(max(-32768, min(32767, $0 * 32768))) }
+                let clean = state.withLockUnchecked { $0.echo.clean(raw) }
+                if !clean.isEmpty { onMic(raw, clean) }
+            }
+            return noErr
+        }
+        microphone.attach(sink)
+        microphone.connect(microphone.inputNode, to: sink, format: format)
+
+        try speaker.start()
+        try microphone.start()
+    }
+
+    public func setOutput(_ device: AudioDeviceID) throws {
+        speaker.stop()
+        try speaker.outputNode.auAudioUnit.setDeviceID(device)
+        try speaker.start()
+    }
+
+    public func stop() {
+        microphone.stop()
+        speaker.stop()
+    }
+}

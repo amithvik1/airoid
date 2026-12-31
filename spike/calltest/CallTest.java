@@ -176,6 +176,7 @@ public class CallTest {
                 }
                 System.err.println("hearing caller: loudest sample " + peak + " of 32767" + (peak == 0 ? " (pure silence: blocked)" : ""));
             }
+            if (live && track != null) System.err.println("speaking to caller: " + track.getUnderrunCount() + " gaps");
             if (live) System.err.println("speaking to caller: dropped " + dropped / (RATE * 2 / 1000) + " ms of late sound");
             if (speaking != null && !live) speaking.join(8000);
         } finally {

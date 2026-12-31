@@ -75,8 +75,8 @@ private struct CallView: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             if call?.answered != nil {
-                round("mic.slash.fill", model.muted ? Color.signalBlue : Color.gray, model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
-                round("speaker.wave.3.fill", model.speaker ? Color.signalBlue : Color.gray,
+                round("mic.slash.fill", model.muted ? Color.accentColor : Color.gray, model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
+                round("speaker.wave.3.fill", model.speaker ? Color.accentColor : Color.gray,
                       model.speaker ? "Speaker off" : "Speaker on") { model.speaker.toggle() }
             }
             let ringing = call?.answered == nil && call?.outgoing != true

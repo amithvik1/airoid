@@ -1,0 +1,48 @@
+import CSpeex
+
+/// Stops the caller hearing themselves: what the Mac plays is subtracted from what its mic hears.
+/// The user's own voice keeps its level. All sound is 16 kHz mono.
+public final class EchoCanceller {  // not thread safe
+    private static let frame = 160  // 10 ms
+    private let echo = speex_echo_state_init(160, 4096)!  // covers 256 ms of speaker delay and room
+    private let cleanup = speex_preprocess_state_init(160, 16000)!
+    private var played: [Int16] = [], mic: [Int16] = []
+
+    public init() {
+        var rate: Int32 = 16000, off: Int32 = 0
+        speex_echo_ctl(echo, SPEEX_ECHO_SET_SAMPLING_RATE, &rate)
+        // Only the leftover echo is removed: no noise filter and no automatic volume.
+        speex_preprocess_ctl(cleanup, SPEEX_PREPROCESS_SET_DENOISE, &off)
+        speex_preprocess_ctl(cleanup, SPEEX_PREPROCESS_SET_ECHO_STATE, UnsafeMutableRawPointer(echo))
+    }
+
+    deinit {
+        speex_preprocess_state_destroy(cleanup)
+        speex_echo_state_destroy(echo)
+    }
+
+    /// Sound on its way to the speaker.
+    public func play(_ samples: [Int16]) {
+        played += samples
+        // Older than the filter reaches would never match: keep at most 100 ms.
+        if played.count > 1600 { played.removeFirst(played.count - 1600) }
+    }
+
+    /// Mic sound in, the same without the speaker's sound out, in whole 10 ms pieces.
+    public func clean(_ samples: [Int16]) -> [Int16] {
+        mic += samples
+        var out: [Int16] = []
+        while mic.count >= Self.frame {
+            var near = Array(mic.prefix(Self.frame))
+            mic.removeFirst(Self.frame)
+            var far = Array(played.prefix(Self.frame))
+            played.removeFirst(far.count)
+            far += repeatElement(0, count: Self.frame - far.count)
+            var result = [Int16](repeating: 0, count: Self.frame)
+            speex_echo_cancellation(echo, &near, &far, &result)
+            speex_preprocess_run(cleanup, &result)
+            out += result
+        }
+        return out
+    }
+}

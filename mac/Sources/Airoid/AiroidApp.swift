@@ -66,15 +66,19 @@ struct AiroidApp: App {
             Text(model.state.connected ? "\(model.state.phoneName), connected" : "Not connected")
             Divider()
             OpenWindowButton()
+            SettingsLink()
             if !model.state.connected { Button("Search for Phone") { model.search() } }
             Button("Quit") { NSApplication.shared.terminate(nil) }
         }
         Window("Airoid", id: "main") {
             MainView(model: model)
         }
-        .windowStyle(.hiddenTitleBar)
-        .windowResizability(.contentSize)
+        .defaultSize(width: 680, height: 580)
+        .windowResizability(.contentMinSize)
         .defaultLaunchBehavior(.presented)
+        Settings {
+            SettingsView(model: model)
+        }
     }
 }
 

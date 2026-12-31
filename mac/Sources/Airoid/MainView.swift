@@ -1,110 +1,77 @@
-// The screens of docs/design/ui.html.
+// The window and settings, built from standard macOS controls so they follow the system's look.
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
-extension Color {
-    init(hex: UInt32) {
-        self.init(red: Double(hex >> 16 & 255) / 255, green: Double(hex >> 8 & 255) / 255, blue: Double(hex & 255) / 255)
-    }
-    static let surface = Color(hex: 0x131416), line = Color(hex: 0x282B2F), muted = Color(hex: 0x8B9299)
-    static let teal = Color(hex: 0x3BE3DB), signalBlue = Color(hex: 0x14AAFF)
-}
-
-/// Flat while there is no phone, raised while connected.
-struct Wave: View {
-    let on: Bool
-
-    var body: some View {
-        HStack(spacing: 5) {
-            ForEach(Array([14.0, 28, 44, 28, 14].enumerated()), id: \.offset) { _, height in
-                Capsule().frame(width: 5, height: on ? height : 5)
-            }
-        }
-        .foregroundStyle(on ? AnyShapeStyle(LinearGradient(colors: [.teal, .signalBlue], startPoint: .topLeading, endPoint: .bottomTrailing))
-                            : AnyShapeStyle(Color.line))
-        .frame(height: 44)
-        .accessibilityHidden(true)
-    }
-}
-
 struct MainView: View {
     let model: Model
-    @State private var section = Section.keypad
-    @AppStorage(Ringtone.key) private var ringtone = Ringtone.standard
-    @State private var preview: NSSound?
+    @State private var section: Section? = .keypad
 
-    private enum Section: String, CaseIterable { case keypad = "Keypad", contacts = "Contacts", settings = "Settings" }
+    private enum Section: String, CaseIterable, Identifiable {
+        case keypad = "Keypad", contacts = "Contacts"
+        var id: Self { self }
+        var symbol: String { self == .keypad ? "circle.grid.3x3.fill" : "person.crop.circle" }
+    }
 
     var body: some View {
-        VStack(spacing: 16) {
+        Group {
             if let code = model.state.pairingCode {
-                Wave(on: false)
-                Image(nsImage: qrCode(code)).interpolation(.none).resizable()
-                    .frame(width: 200, height: 200).padding(14)
-                    .background(.white, in: RoundedRectangle(cornerRadius: 14))
-                    .accessibilityLabel("Pairing QR code")
-                Text("Open Airoid on your phone and scan this code.")
-                Text("Both need to be on the same Wi-Fi.").foregroundStyle(Color.muted)
-                Button("Phone can't connect? Allow Local Network") { openLocalNetworkSettings() }
-                    .buttonStyle(.link).font(.callout)
+                pairing(code)
             } else {
-                Text(model.state.connected ? "\(model.state.phoneName), connected" : "Waiting for your phone")
-                    .font(.headline)
-                Picker("Section", selection: $section) {
-                    ForEach(Section.allCases, id: \.self) { Text($0.rawValue) }
+                NavigationSplitView {
+                    List(Section.allCases, selection: $section) { Label($0.rawValue, systemImage: $0.symbol) }
+                        .navigationSplitViewColumnWidth(min: 160, ideal: 180)
+                        .safeAreaInset(edge: .bottom) { status }
+                } detail: {
+                    Group {
+                        if section == .contacts { ContactsView(model: model) } else { KeypadView(model: model) }
+                    }
+                    .navigationTitle((section ?? .keypad).rawValue)
+                    .toolbar {
+                        SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings")
+                    }
+                    .safeAreaInset(edge: .bottom) { problems }
                 }
-                .pickerStyle(.segmented).labelsHidden()
-                switch section {
-                case .keypad: KeypadView(model: model)
-                case .contacts: ContactsView(model: model)
-                case .settings: settings
-                }
-                if let problem = model.state.dialProblem { Text(problem).font(.callout).foregroundStyle(.red) }
             }
+        }
+        .frame(minWidth: 620, minHeight: 540)
+    }
+
+    private var status: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            HStack(spacing: 6) {
+                Circle().fill(model.state.connected ? .green : .secondary).frame(width: 8, height: 8)
+                    .accessibilityHidden(true)
+                Text(model.state.connected ? model.state.phoneName : "Waiting for your phone").lineLimit(2)
+            }
+            if !model.state.connected { Button("Search Again") { model.search() }.buttonStyle(.link) }
+        }
+        .font(.callout)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(12)
+    }
+
+    @ViewBuilder private var problems: some View {
+        if let problem = model.state.error ?? model.state.dialProblem {
+            Label(problem, systemImage: "exclamationmark.triangle.fill")
+                .symbolRenderingMode(.multicolor).padding(10)
+        }
+    }
+
+    private func pairing(_ code: String) -> some View {
+        VStack(spacing: 14) {
+            Text("Pair Your Phone").font(.largeTitle.bold())
+            Text("Open Airoid on your phone and scan this code.\nBoth need to be on the same Wi-Fi.")
+                .foregroundStyle(.secondary).multilineTextAlignment(.center)
+            Image(nsImage: qrCode(code)).interpolation(.none).resizable()
+                .frame(width: 220, height: 220).padding(14)
+                .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                .accessibilityLabel("Pairing QR code")
+            Button("Phone Can’t Connect? Allow Local Network…") { openLocalNetworkSettings() }.buttonStyle(.link)
             if let error = model.state.error { Text(error).foregroundStyle(.red) }
         }
-        .multilineTextAlignment(.center)
-        .padding(32)
-        .frame(width: 340, height: 540)
-        .background(Color.surface)
-        .preferredColorScheme(.dark)
-    }
-
-    private var settings: some View {
-        VStack(spacing: 14) {
-            Picker("Ringtone", selection: $ringtone) {
-                Text("None").tag("")
-                ForEach(Ringtone.choices(including: ringtone), id: \.self) { Text(Ringtone.name($0)).tag($0) }
-            }
-            .onChange(of: ringtone) {
-                preview?.stop()
-                preview = Ringtone.sound(ringtone)
-                preview?.play()
-            }
-            .onDisappear { preview?.stop() }
-            Button("Choose a sound file…") { chooseRingtone() }
-            Spacer()
-            // macOS blocks the app's announcement without saying so.
-            if !model.state.connected {
-                Button("Search again") { model.search() }
-                Text("Never connects? Allow Airoid under Local Network.")
-                    .font(.callout).foregroundStyle(Color.muted)
-                Button("Open privacy settings") { openLocalNetworkSettings() }
-            }
-            Button("Pair a different phone") { model.pairNewPhone() }
-                .buttonStyle(.plain).foregroundStyle(Color.muted)
-        }
-    }
-
-    private func chooseRingtone() {
-        let panel = NSOpenPanel()
-        panel.allowedContentTypes = [.audio]
-        if panel.runModal() == .OK, let url = panel.url { ringtone = url.path }
-    }
-
-    private func openLocalNetworkSettings() {
-        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!)
+        .padding(40)
+        .frame(maxWidth: .infinity, maxHeight: .infinity)
     }
 
     private func qrCode(_ text: String) -> NSImage {
@@ -116,4 +83,46 @@ struct MainView: View {
         result.addRepresentation(representation)
         return result
     }
+}
+
+struct SettingsView: View {
+    let model: Model
+    @AppStorage(Ringtone.key) private var ringtone = Ringtone.standard
+    @State private var preview: NSSound?
+
+    var body: some View {
+        Form {
+            Section("Calls") {
+                Picker("Ringtone", selection: $ringtone) {
+                    Text("None").tag("")
+                    ForEach(Ringtone.choices(including: ringtone), id: \.self) { Text(Ringtone.name($0)).tag($0) }
+                }
+                .onChange(of: ringtone) {
+                    preview?.stop()
+                    preview = Ringtone.sound(ringtone)
+                    preview?.play()
+                }
+                LabeledContent("Your own sound") { Button("Choose File…") { chooseRingtone() } }
+            }
+            Section("Phone") {
+                LabeledContent("Status", value: model.state.connected ? "Connected to \(model.state.phoneName)" : "Not connected")
+                LabeledContent("Local Network access") { Button("Open Privacy Settings…") { openLocalNetworkSettings() } }
+                LabeledContent("Pairing") { Button("Pair a Different Phone…") { model.pairNewPhone() } }
+            }
+        }
+        .formStyle(.grouped)
+        .frame(width: 460)
+        .fixedSize(horizontal: false, vertical: true)
+        .onDisappear { preview?.stop() }
+    }
+
+    private func chooseRingtone() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.audio]
+        if panel.runModal() == .OK, let url = panel.url { ringtone = url.path }
+    }
+}
+
+private func openLocalNetworkSettings() {
+    NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.preference.security?Privacy_LocalNetwork")!)
 }
