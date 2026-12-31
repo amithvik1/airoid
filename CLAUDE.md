@@ -33,8 +33,9 @@ the phone's own mute button did. So `CallMuter` (InCallService) presses it, whic
 `appops set dev.airoid.app MANAGE_ONGOING_CALLS allow` over adb. ColorOS refuses that unless
 "Disable permission monitoring" is on in Developer options. Worked on a real call: echo barely noticeable.
 Speaker echo on the Mac is removed by `EchoCanceller` (SpeexDSP, vendored in `mac/Sources/CSpeex`),
-which subtracts what the Mac plays from its mic: about 20 dB on the MacBook's own speakers after a few
-seconds (measured 2026-12-31, not yet on a real call). Do not go back to turning the mic down while
+which subtracts what the Mac plays from its mic: on the MacBook's own speakers about 25 dB after a few
+seconds, 8 dB in the first two (measured 2026-12-31). Speex's leftover-echo stage only runs with
+its denoise flag on (noise suppression is set to 0 dB); off, the caller heard a distorted echo. Do not go back to turning the mic down while
 the caller talks (the user's loudness jumped) or Apple voice processing (sounded bad, swallowed the
 first words). The mic is read through `AVAudioSinkNode`: a tap delivers 100 ms lumps.
 The phone helper's report for the last call is in `~/Library/Application Support/Airoid/call.log`.

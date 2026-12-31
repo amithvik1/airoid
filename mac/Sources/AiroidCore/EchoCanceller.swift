@@ -9,10 +9,13 @@ public final class EchoCanceller {  // not thread safe
     private var played: [Int16] = [], mic: [Int16] = []
 
     public init() {
-        var rate: Int32 = 16000, off: Int32 = 0
+        var rate: Int32 = 16000, noise: Int32 = 0, quiet: Int32 = -60, talking: Int32 = -30  // dB
         speex_echo_ctl(echo, SPEEX_ECHO_SET_SAMPLING_RATE, &rate)
-        // Only the leftover echo is removed: no noise filter and no automatic volume.
-        speex_preprocess_ctl(cleanup, SPEEX_PREPROCESS_SET_DENOISE, &off)
+        // Removes what the subtraction leaves, such as the speaker's distortion. The "noise filter"
+        // must stay on for that (off skips the whole stage), so it is set to remove no noise.
+        speex_preprocess_ctl(cleanup, SPEEX_PREPROCESS_SET_NOISE_SUPPRESS, &noise)
+        speex_preprocess_ctl(cleanup, SPEEX_PREPROCESS_SET_ECHO_SUPPRESS, &quiet)
+        speex_preprocess_ctl(cleanup, SPEEX_PREPROCESS_SET_ECHO_SUPPRESS_ACTIVE, &talking)
         speex_preprocess_ctl(cleanup, SPEEX_PREPROCESS_SET_ECHO_STATE, UnsafeMutableRawPointer(echo))
     }
 
