@@ -8,7 +8,6 @@ import android.graphics.drawable.Icon
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Typeface
-import android.graphics.drawable.GradientDrawable
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
@@ -19,9 +18,12 @@ import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
-import android.widget.PopupMenu
 import android.widget.TextView
 import android.widget.Toast
+import androidx.drawerlayout.widget.DrawerLayout
+import com.google.android.material.appbar.MaterialToolbar
+import com.google.android.material.button.MaterialButton
+import com.google.android.material.navigation.NavigationView
 
 /** The phone screens of docs/design/ui.html. */
 class MainActivity : Activity() {
@@ -30,23 +32,18 @@ class MainActivity : Activity() {
     private lateinit var title: TextView
     private lateinit var detail: TextView
     private lateinit var button: Button
-    private lateinit var access: TextView
-    private lateinit var menu: TextView
+    private lateinit var access: Button
+    private lateinit var bar: MaterialToolbar
+    private lateinit var drawer: DrawerLayout
+    private lateinit var side: NavigationView
+    private lateinit var sideStatus: TextView
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
-        val header = LinearLayout(this).apply {
-            gravity = Gravity.CENTER_VERTICAL
-            addView(ImageView(context).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(32), dp(32)))
-            addView(text(16f, R.color.text, bold = true).apply { setText(R.string.app_name); setPadding(dp(10), 0, 0, 0) },
-                LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
-            menu = text(24f, R.color.teal, bold = true).apply {
-                text = "\u22EE"
-                contentDescription = getString(R.string.menu)
-                gravity = Gravity.CENTER
-                setOnClickListener { showMenu(it) }
-            }
-            addView(menu, LinearLayout.LayoutParams(dp(48), dp(48)))
+        bar = MaterialToolbar(this).apply {
+            setTitle(R.string.app_name)
+            setNavigationContentDescription(R.string.menu)
+            setNavigationOnClickListener { drawer.openDrawer(Gravity.START) }
         }
         wave = WaveView(this)
         title = text(20f, R.color.text, bold = true)
@@ -58,34 +55,66 @@ class MainActivity : Activity() {
             addView(title.apply { gravity = Gravity.CENTER; setPadding(0, dp(16), 0, dp(8)) })
             addView(detail.apply { gravity = Gravity.CENTER })
         }
-        access = text(14f, R.color.teal, bold = true).apply {
+        access = MaterialButton(this, null, com.google.android.material.R.attr.materialButtonOutlinedStyle).apply {
             setText(R.string.allow_calls)
-            gravity = Gravity.CENTER
-            setPadding(0, dp(16), 0, dp(16))
             setOnClickListener { allowCalls() }
         }
-        button = Button(this).apply {
+        button = MaterialButton(this).apply {
             setText(R.string.scan)
-            setTextColor(getColor(R.color.on_signal))
-            background = GradientDrawable(GradientDrawable.Orientation.TL_BR, intArrayOf(getColor(R.color.teal), getColor(R.color.blue)))
-                .apply { cornerRadius = dp(26).toFloat() }
-            isAllCaps = false
-            textSize = 15f
-            typeface = Typeface.DEFAULT_BOLD
-            stateListAnimator = null
             setOnClickListener { scan() }
         }
-        setContentView(LinearLayout(this).apply {
+        val body = LinearLayout(this).apply {
             orientation = LinearLayout.VERTICAL
-            fitsSystemWindows = true
-            setPadding(dp(24), dp(24), dp(24), dp(24))
-            addView(header)
+            setPadding(dp(24), 0, dp(24), dp(24))
             addView(center, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
-            addView(access)
-            addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(52)))
-        })
+            addView(access, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
+            addView(button, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, dp(56)))
+        }
+        val screen = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            addView(bar)
+            addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
+        }
+        side = NavigationView(this).apply {
+            addHeaderView(sideHeader())
+            setNavigationItemSelectedListener { choose(it.itemId); true }
+        }
+        drawer = DrawerLayout(this).apply {
+            addView(screen, DrawerLayout.LayoutParams(DrawerLayout.LayoutParams.MATCH_PARENT, DrawerLayout.LayoutParams.MATCH_PARENT))
+            addView(side, DrawerLayout.LayoutParams(DrawerLayout.LayoutParams.WRAP_CONTENT, DrawerLayout.LayoutParams.MATCH_PARENT, Gravity.START))
+        }
+        setContentView(drawer)
         link = MacLink.get(this)
         if (savedInstanceState == null) share(intent)
+    }
+
+    private fun sideHeader() = LinearLayout(this).apply {
+        gravity = Gravity.CENTER_VERTICAL
+        setPadding(dp(24), dp(24), dp(24), dp(16))
+        addView(ImageView(context).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(40), dp(40)))
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(16), 0, 0, 0)
+            addView(text(16f, R.color.text, bold = true).apply { setText(R.string.app_name) })
+            sideStatus = text(13f, R.color.muted)
+            addView(sideStatus)
+        })
+    }
+
+    private fun choose(item: Int) {
+        drawer.closeDrawers()
+        when (item) {
+            R.string.send_file -> pickFiles()
+            R.string.send_clipboard -> startActivity(Intent(this, ClipActivity::class.java))
+            R.string.search_again -> link.search()
+            R.string.add_tile -> if (Build.VERSION.SDK_INT >= 33) addTile()
+            else -> scan()
+        }
+    }
+
+    @Deprecated("Fine while targetSdk is below 36")
+    override fun onBackPressed() {
+        if (drawer.isDrawerOpen(Gravity.START)) drawer.closeDrawers() else @Suppress("DEPRECATION") super.onBackPressed()
     }
 
     /** Files handed over by another app's share menu. */
@@ -116,19 +145,25 @@ class MainActivity : Activity() {
             else -> getString(R.string.looking_detail)
         }
         access.visibility = if (!unpaired && (missing().isNotEmpty() || !unrestricted())) View.VISIBLE else View.GONE
-        // Everything else is in the menu; only the first pairing needs a button of its own.
-        menu.visibility = if (unpaired) View.GONE else View.VISIBLE
+        // Everything else is in the side menu; only the first pairing needs a button of its own.
         button.visibility = if (unpaired) View.VISIBLE else View.GONE
+        if (unpaired) bar.navigationIcon = null else bar.setNavigationIcon(R.drawable.ic_menu)
+        bar.navigationIcon?.setTint(getColor(R.color.teal))
+        drawer.setDrawerLockMode(if (unpaired) DrawerLayout.LOCK_MODE_LOCKED_CLOSED else DrawerLayout.LOCK_MODE_UNLOCKED)
+        sideStatus.text = if (connected) link.macName else getString(state)
+        fillMenu(connected)
     }
 
-    private fun showMenu(anchor: View) = PopupMenu(this, anchor).run {
-        val connected = link.state == R.string.connected
-        fun item(label: Int, action: () -> Unit) = menu.add(label).setOnMenuItemClickListener { action(); true }
-        if (connected) item(R.string.send_file, ::pickFiles) else item(R.string.search_again) { link.search() }
-        if (connected) item(R.string.send_clipboard) { startActivity(Intent(this@MainActivity, ClipActivity::class.java)) }
-        if (Build.VERSION.SDK_INT >= 33) item(R.string.add_tile, ::addTile)
-        item(if (connected) R.string.pair_other else R.string.scan_new, ::scan)
-        show()
+    // Each item's id is its own label.
+    private fun fillMenu(connected: Boolean) = side.menu.run {
+        clear()
+        fun item(label: Int, icon: Int) = add(0, label, 0, label).setIcon(icon)
+        if (connected) {
+            item(R.string.send_file, R.drawable.ic_send_file)
+            item(R.string.send_clipboard, R.drawable.ic_clipboard)
+        } else item(R.string.search_again, R.drawable.ic_search)
+        if (Build.VERSION.SDK_INT >= 33) item(R.string.add_tile, R.drawable.ic_tile)
+        item(if (connected) R.string.pair_other else R.string.scan_new, R.drawable.ic_scan)
     }
 
     @androidx.annotation.RequiresApi(33)

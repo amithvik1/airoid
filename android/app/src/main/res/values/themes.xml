@@ -1,5 +1,15 @@
 <resources>
-    <style name="Airoid" parent="android:Theme.Material.NoActionBar">
+    <!-- Material 3, dark, in the black and teal of docs/design/ui.html. -->
+    <style name="Airoid" parent="Theme.Material3.Dark.NoActionBar">
+        <item name="colorPrimary">@color/teal</item>
+        <item name="colorOnPrimary">@color/on_signal</item>
+        <item name="colorSecondaryContainer">@color/raised</item>
+        <item name="colorOnSecondaryContainer">@color/teal</item>
+        <item name="colorSurface">@color/surface</item>
+        <item name="colorOnSurface">@color/text</item>
+        <item name="colorOnSurfaceVariant">@color/muted</item>
+        <item name="colorOutline">@color/line</item>
+        <item name="android:colorBackground">@color/surface</item>
         <item name="android:windowBackground">@color/surface</item>
         <item name="android:statusBarColor">@color/surface</item>
         <item name="android:navigationBarColor">@color/surface</item>
