@@ -101,6 +101,10 @@ the phone's call log). Contacts are merged by name, numbers matched on their las
 (`People.swift`). No speaker button: call sound follows the Mac's system output. Not yet: hold,
 mic picker, Mac<->phone audio switch button.
 
+**File transfer** (both ways, over the control WebSocket): protocol in `FileShare.swift`, phone side in
+`Files.kt`. 32 KB pieces; the Mac accepts 128 KB messages because JSON escaping can double a piece.
+Mac saves to Downloads (quarantined), phone to Downloads/Airoid. Folders and resuming are not supported.
+
 **Audio rule:** voice follows where the call was answered. Answered on Mac: Mac.
 Answered on phone: phone or earbuds.
 
@@ -133,8 +137,8 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 - On the owner's Wi-Fi the phone's broadcasts do not reach the Mac (mDNS and ARP fail) until the
   Mac sends to the phone, so the Mac nudges the phone's last address and listens on port 47653.
 - Phone logs: `adb logcat -s Airoid`
-- UI: standard macOS controls and system colours, light and dark (owner's choice 2026-12-31, replaces
-  `docs/design/ui.html` for the Mac)
+- UI: dark only, black with teal, as on the phone and in `docs/design/ui.html`; own controls, not stock
+  macOS ones (owner's choice 2026-12-31, after rejecting the standard macOS look). Tokens: `Theme.swift`
 - Android: `cd android && ./gradlew testDebugUnitTest assembleDebug` (needs `local.properties` with `sdk.dir`)
 
 ## Git

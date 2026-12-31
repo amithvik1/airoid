@@ -1,7 +1,7 @@
 import AiroidCore
 import SwiftUI
 
-/// A monogram, as Contacts draws one.
+/// Initials in teal on a dark disc.
 struct Avatar: View {
     let name: String
     var size: CGFloat = 32
@@ -10,14 +10,14 @@ struct Avatar: View {
         let initials = name.split(separator: " ").prefix(2).compactMap(\.first).filter(\.isLetter)
         Group {
             if initials.isEmpty {
-                Image(systemName: "person.fill").font(.system(size: size * 0.5))
+                Image(systemName: "person.fill").font(.system(size: size * 0.42))
             } else {
-                Text(String(initials).uppercased()).font(.system(size: size * 0.4, weight: .medium, design: .rounded))
+                Text(String(initials).uppercased()).font(.system(size: size * 0.36, weight: .semibold, design: .rounded))
             }
         }
-        .foregroundStyle(.white)
+        .foregroundStyle(Color.teal)
         .frame(width: size, height: size)
-        .background(Color.gray.gradient, in: Circle())
+        .background(Color.raised, in: Circle())
         .accessibilityHidden(true)
     }
 }
@@ -34,49 +34,26 @@ struct KeyGrid: View {
         LazyVGrid(columns: Array(repeating: GridItem(.fixed(size), spacing: size * 0.3), count: 3), spacing: size * 0.18) {
             ForEach(Self.keys, id: \.0) { key, letters in
                 Button { press(key) } label: {
-                    VStack(spacing: -2) {
-                        Text(key).font(.system(size: size * 0.4, design: .rounded))
+                    VStack(spacing: -1) {
+                        Text(key).font(.system(size: size * 0.4, weight: .light, design: .rounded))
                         if !letters.isEmpty, size > 50 {
-                            Text(letters).font(.system(size: 9, weight: .semibold)).tracking(1.5).foregroundStyle(.secondary)
+                            Text(letters).font(.system(size: 9, weight: .semibold)).tracking(1.5).foregroundStyle(Color.muted)
                         }
                     }
+                    .foregroundStyle(Color.ink)
                     .frame(width: size, height: size)
-                    .modifier(KeyFace())
-                    .contentShape(Circle())
                 }
-                .buttonStyle(PressStyle())
+                .buttonStyle(KeyStyle())
             }
         }
     }
 }
 
-private struct KeyFace: ViewModifier {
-    func body(content: Content) -> some View {
-        if #available(macOS 26, *) {
-            content.glassEffect(.regular.interactive(), in: .circle)
-        } else {
-            content.background(.quaternary, in: Circle())
-        }
-    }
-}
-
-struct PressStyle: ButtonStyle {
+private struct KeyStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
-        configuration.label.opacity(configuration.isPressed ? 0.6 : 1)
-    }
-}
-
-struct CallButton: View {
-    let enabled: Bool
-    let action: () -> Void
-
-    var body: some View {
-        Button(action: action) {
-            Image(systemName: "phone.fill").font(.title2).foregroundStyle(.white)
-                .frame(width: 64, height: 64).background(.green.gradient, in: Circle())
-                .opacity(enabled ? 1 : 0.35).contentShape(Circle())
-        }
-        .buttonStyle(PressStyle()).disabled(!enabled).accessibilityLabel("Call").help("Call")
+        configuration.label
+            .background(configuration.isPressed ? Color.teal.opacity(0.28) : Color.raised.opacity(0.6), in: Circle())
+            .contentShape(Circle())
     }
 }
 
@@ -103,20 +80,20 @@ struct KeypadView: View {
                     .multilineTextAlignment(.center).focused($typing)
                     .onSubmit(call)
                 Button(match.map { "\($0.name), \($0.number)" } ?? " ") { number = match?.number ?? number }
-                    .buttonStyle(.link).lineLimit(1).disabled(match == nil)
+                    .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.teal)
+                    .lineLimit(1).disabled(match == nil)
             }
             .frame(maxWidth: 300)
             KeyGrid { number += $0 }
             HStack(spacing: 19) {
-                Button { number += "+" } label: { Text("+").font(.title).frame(width: 64, height: 64) }
-                    .accessibilityLabel("Plus")
-                CallButton(enabled: model.canCall && !number.isEmpty, action: call)
-                Button { number = String(number.dropLast()) } label: {
-                    Image(systemName: "delete.left").font(.title2).frame(width: 64, height: 64)
+                CircleButton(symbol: "plus", label: "Plus", size: 64, fill: AnyShapeStyle(.clear), ink: .muted) { number += "+" }
+                CircleButton(symbol: "phone.fill", label: "Call", size: 64, fill: AnyShapeStyle(.signal), ink: .onTeal, action: call)
+                    .disabled(!model.canCall || number.isEmpty)
+                CircleButton(symbol: "delete.left", label: "Delete", size: 64, fill: AnyShapeStyle(.clear), ink: .muted) {
+                    number = String(number.dropLast())
                 }
-                .disabled(number.isEmpty).accessibilityLabel("Delete")
+                .disabled(number.isEmpty)
             }
-            .buttonStyle(PressStyle()).foregroundStyle(.secondary)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -128,10 +105,11 @@ struct KeypadView: View {
     }
 }
 
-/// Someone picked in the list: who they are, their numbers, and the calls with them.
+/// Someone picked from a list: who they are, their numbers, and the calls with them.
 struct PersonView: View {
     let model: Model
     let person: Server.Contact
+    let back: () -> Void
 
     private var calls: [Server.Recent] {
         let keys = Set(person.numbers.map(Server.numberKey))
@@ -139,38 +117,42 @@ struct PersonView: View {
     }
 
     var body: some View {
-        VStack(spacing: 0) {
-            VStack(spacing: 10) {
+        ScrollView {
+            VStack(spacing: 12) {
                 Avatar(name: person.name, size: 88)
-                Text(person.name.isEmpty ? "Unknown caller" : person.name).font(.title.bold())
+                Text(person.name.isEmpty ? "Unknown caller" : person.name).font(.system(size: 24, weight: .semibold))
                     .multilineTextAlignment(.center).textSelection(.enabled)
-            }
-            .padding(.top, 24)
-            details
-        }
-    }
-
-    private var details: some View {
-        Form {
-            Section {
+                    .padding(.bottom, 12)
                 ForEach(person.numbers.filter { !$0.isEmpty }, id: \.self) { number in
-                    LabeledContent {
-                        Button { model.dial(number, name: person.name) } label: { Image(systemName: "phone.fill") }
-                            .disabled(!model.canCall).accessibilityLabel("Call \(number)").help("Call")
-                    } label: {
-                        Text(number).textSelection(.enabled)
+                    HStack {
+                        Text(number).monospacedDigit().textSelection(.enabled)
+                        Spacer()
+                        CircleButton(symbol: "phone.fill", label: "Call \(number)", fill: AnyShapeStyle(.signal), ink: .onTeal) {
+                            model.dial(number, name: person.name)
+                        }
+                        .disabled(!model.canCall)
                     }
+                    .padding(.vertical, 6)
+                    .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+                }
+                ForEach(calls) { call in
+                    HStack {
+                        Label(call.kind.title, systemImage: call.kind.symbol)
+                            .foregroundStyle(call.kind == .missed ? Color.danger : Color.muted)
+                        Spacer()
+                        Text(call.date.formatted(date: .abbreviated, time: .shortened)).foregroundStyle(Color.muted)
+                    }
+                    .font(.system(size: 12))
                 }
             }
-            if !calls.isEmpty {
-                Section("Recent calls") {
-                    ForEach(calls) { call in
-                        LabeledContent(call.kind.title, value: call.date.formatted(date: .abbreviated, time: .shortened))
-                    }
-                }
-            }
+            .padding(32)
+            .frame(maxWidth: 440)
+            .frame(maxWidth: .infinity)
         }
-        .formStyle(.grouped)
+        .overlay(alignment: .topLeading) {
+            CircleButton(symbol: "chevron.left", label: "Back", action: back).padding(16)
+                .keyboardShortcut(.cancelAction)
+        }
     }
 }
 

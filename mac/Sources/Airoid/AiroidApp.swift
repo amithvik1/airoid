@@ -10,6 +10,7 @@ final class Model {
     private let popup = CallPopup()
     private var audio: CallAudio?
     var audioProblem: String?
+    var section = Section.keypad
     var muted = false { didSet { audio?.setMuted(muted) } }
 
     init() {
@@ -34,6 +35,14 @@ final class Model {
     func dial(_ number: String, name: String = "") { server?.dial(number, name: name) }
     func loadContacts() { server?.requestContacts() }
     func clearRecents() { server?.clearRecents() }
+    func send(_ files: [URL]) { server?.send(files: files) }
+    func clearTransfers() { server?.clearTransfers() }
+    func chooseFiles() {
+        let panel = NSOpenPanel()
+        panel.allowsMultipleSelection = true
+        NSApplication.shared.activate()
+        if panel.runModal() == .OK { send(panel.urls) }
+    }
     func tone(_ digit: String) { server?.tone(digit) }
     var canCall: Bool { state.connected && state.call == nil }
     /// Sound is on the Mac exactly while a call answered here is running.
@@ -66,27 +75,31 @@ struct AiroidApp: App {
         MenuBarExtra("Airoid", systemImage: "waveform") {
             Text(model.state.connected ? "\(model.state.phoneName), connected" : "Not connected")
             Divider()
-            OpenWindowButton()
-            SettingsLink()
+            OpenWindowButton(title: "Open Airoid") {}
+            OpenWindowButton(title: "Settings…") { model.section = .settings }
+            if model.state.connected {
+                Button("Send Files…") { model.chooseFiles() }
+            }
             if !model.state.connected { Button("Search for Phone") { model.search() } }
             Button("Quit") { NSApplication.shared.terminate(nil) }
         }
         Window("Airoid", id: "main") {
             MainView(model: model)
         }
-        .defaultSize(width: 760, height: 640)
+        .windowStyle(.hiddenTitleBar)
+        .defaultSize(width: 720, height: 660)
         .windowResizability(.contentMinSize)
         .defaultLaunchBehavior(.presented)
-        Settings {
-            SettingsView(model: model)
-        }
     }
 }
 
 private struct OpenWindowButton: View {
+    let title: String
+    let first: () -> Void
     @Environment(\.openWindow) private var openWindow
     var body: some View {
-        Button("Open Airoid") {
+        Button(title) {
+            first()
             openWindow(id: "main")
             NSApplication.shared.activate()
         }

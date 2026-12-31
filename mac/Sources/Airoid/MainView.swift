@@ -1,70 +1,131 @@
-// The window and settings, built from standard macOS controls so they follow the system's look.
+// The window: a narrow rail and one quiet pane.
 import AiroidCore
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
+enum Section: String, CaseIterable {
+    case keypad = "Keypad", recents = "Recents", contacts = "Contacts", files = "Files", settings = "Settings"
+
+    var symbol: String {
+        switch self {
+        case .keypad: "circle.grid.3x3.fill"
+        case .recents: "clock"
+        case .contacts: "person.2"
+        case .files: "arrow.up.arrow.down"
+        case .settings: "gearshape"
+        }
+    }
+}
+
 struct MainView: View {
     let model: Model
-    @State private var pick: Pick?
     @State private var number = ""
+    @State private var person: Server.Contact?  // whose card is open over the list
+    @State private var dropping = false
 
     var body: some View {
         Group {
             if let code = model.state.pairingCode {
                 pairing(code)
             } else {
-                NavigationSplitView {
-                    Sidebar(model: model, pick: $pick)
-                        .navigationSplitViewColumnWidth(min: 230, ideal: 260, max: 340)
-                } detail: {
-                    Group {
-                        if let person { PersonView(model: model, person: person) } else { KeypadView(model: model, number: $number) }
-                    }
-                    .navigationTitle(person == nil ? "Keypad" : "")
-                    .toolbar {
-                        Button { pick = nil } label: { Label("Keypad", systemImage: "circle.grid.3x3.fill") }
-                            .disabled(person == nil).help("Keypad")
-                        SettingsLink { Label("Settings", systemImage: "gearshape") }.help("Settings")
-                    }
-                    .safeAreaInset(edge: .bottom) { problems }
+                HStack(spacing: 0) {
+                    rail
+                    Rectangle().fill(Color.line).frame(width: 1)
+                    pane.frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .safeAreaInset(edge: .bottom, spacing: 0) { problems }
                 }
+                .overlay {
+                    if dropping {
+                        RoundedRectangle(cornerRadius: 16).stroke(.signal, style: StrokeStyle(lineWidth: 2, dash: [8]))
+                            .padding(10).allowsHitTesting(false)
+                    }
+                }
+                .dropDestination(for: URL.self) { urls, _ in
+                    let files = urls.filter(\.isFileURL)
+                    guard model.state.connected, !files.isEmpty else { return false }
+                    model.send(files)
+                    model.section = .files
+                    return true
+                } isTargeted: { dropping = $0 && model.state.connected }
             }
         }
-        .frame(minWidth: 640, minHeight: 600)
+        .frame(minWidth: 640, minHeight: 620)
+        .background(Color.ground)
+        .foregroundStyle(Color.ink)
+        .tint(.teal)
+        .preferredColorScheme(.dark)
         .onAppear { model.loadContacts() }
+        .onChange(of: model.section) { person = nil }
     }
 
-    private var person: Server.Contact? {
-        switch pick {
-        case .person(let person): return person
-        case .recent(let id):
-            guard let recent = model.state.recents.first(where: { $0.id == id }) else { return nil }
-            let key = Server.numberKey(recent.number)
-            return model.state.contacts.first { $0.numbers.contains { Server.numberKey($0) == key } }
-                ?? Server.Contact(name: recent.name.isEmpty ? recent.number : recent.name, numbers: [recent.number])
-        case nil: return nil
+    private var rail: some View {
+        VStack(alignment: .leading, spacing: 4) {
+            Wave(on: model.state.connected, height: 30)
+            Text(model.state.connected ? model.state.phoneName : "No phone").font(.system(size: 15, weight: .semibold))
+                .lineLimit(1).padding(.top, 8)
+            Text(model.state.connected ? "Connected" : "Looking for it").font(.system(size: 12)).foregroundStyle(Color.muted)
+            if !model.state.connected {
+                Button("Search again") { model.search() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.teal)
+            }
+            Spacer().frame(height: 24)
+            ForEach(Section.allCases.dropLast(), id: \.self) { item($0) }
+            Spacer()
+            item(.settings)
+        }
+        .padding(.horizontal, 12).padding(.top, 20).padding(.bottom, 14)
+        .frame(width: 176, alignment: .leading)
+    }
+
+    private func item(_ section: Section) -> some View {
+        let here = model.section == section
+        return Button { model.section = section } label: {
+            Label { Text(section.rawValue) } icon: { Image(systemName: section.symbol).frame(width: 18) }
+                .font(.system(size: 13, weight: here ? .semibold : .regular))
+                .foregroundStyle(here ? Color.teal : Color.muted)
+                .frame(maxWidth: .infinity, alignment: .leading)
+                .padding(.horizontal, 10).padding(.vertical, 8)
+                .background(here ? Color.teal.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 9))
+                .contentShape(Rectangle())
+        }
+        .buttonStyle(PressStyle())
+        .accessibilityAddTraits(here ? .isSelected : [])
+    }
+
+    @ViewBuilder private var pane: some View {
+        if let person {
+            PersonView(model: model, person: person) { self.person = nil }
+        } else {
+            switch model.section {
+            case .keypad: KeypadView(model: model, number: $number)
+            case .recents: RecentsView(model: model) { person = $0 }
+            case .contacts: ContactsView(model: model) { person = $0 }
+            case .files: FilesView(model: model)
+            case .settings: SettingsView(model: model)
+            }
         }
     }
 
     @ViewBuilder private var problems: some View {
         if let problem = model.state.error ?? model.state.dialProblem {
             Label(problem, systemImage: "exclamationmark.triangle.fill")
-                .symbolRenderingMode(.multicolor).padding(10)
+                .font(.system(size: 12)).foregroundStyle(Color.danger).padding(12)
         }
     }
 
     private func pairing(_ code: String) -> some View {
-        VStack(spacing: 14) {
-            Text("Pair Your Phone").font(.largeTitle.bold())
-            Text("Open Airoid on your phone and scan this code.\nBoth need to be on the same Wi-Fi.")
-                .foregroundStyle(.secondary).multilineTextAlignment(.center)
+        VStack(spacing: 16) {
+            Wave(on: false)
+            Text("Pair your phone").font(.system(size: 24, weight: .semibold))
             Image(nsImage: qrCode(code)).interpolation(.none).resizable()
                 .frame(width: 220, height: 220).padding(14)
-                .background(.white, in: RoundedRectangle(cornerRadius: 12))
+                .background(.white, in: RoundedRectangle(cornerRadius: 14))
                 .accessibilityLabel("Pairing QR code")
-            Button("Phone Can’t Connect? Allow Local Network…") { openLocalNetworkSettings() }.buttonStyle(.link)
-            if let error = model.state.error { Text(error).foregroundStyle(.red) }
+            Text("Open Airoid on your phone and scan this code.\nBoth need to be on the same Wi-Fi.")
+                .foregroundStyle(Color.muted).multilineTextAlignment(.center)
+            Button("Phone can’t connect? Allow Local Network") { openLocalNetworkSettings() }
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.teal)
+            if let error = model.state.error { Text(error).foregroundStyle(Color.danger) }
         }
         .padding(40)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -87,38 +148,71 @@ struct SettingsView: View {
     @State private var preview: NSSound?
 
     var body: some View {
-        Form {
-            Section("Calls") {
-                Picker("Ringtone", selection: $ringtone) {
-                    Text("None").tag("")
-                    ForEach(Ringtone.choices(including: ringtone), id: \.self) { Text(Ringtone.name($0)).tag($0) }
+        Page("Settings") {
+            VStack(spacing: 0) {
+                row("Ringtone") {
+                    Menu(ringtone.isEmpty ? "None" : Ringtone.name(ringtone)) {
+                        Picker("Ringtone", selection: $ringtone) {
+                            Text("None").tag("")
+                            ForEach(Ringtone.choices(including: ringtone), id: \.self) { Text(Ringtone.name($0)).tag($0) }
+                        }
+                        .pickerStyle(.inline).labelsHidden()
+                    }
+                    .menuStyle(.button).fixedSize()
+                    .onChange(of: ringtone) {
+                        preview?.stop()
+                        preview = Ringtone.sound(ringtone)
+                        preview?.play()
+                    }
                 }
-                .onChange(of: ringtone) {
-                    preview?.stop()
-                    preview = Ringtone.sound(ringtone)
-                    preview?.play()
-                }
-                LabeledContent("Your own sound") { Button("Choose File…") { chooseRingtone() } }
-                LabeledContent("Recent calls on this Mac") {
+                row("Your own sound") { Button("Choose file") { chooseRingtone() } }
+                row("Recent calls on this Mac") {
                     Button("Clear") { model.clearRecents() }.disabled(model.state.recents.isEmpty)
                 }
+                row("Local Network access") { Button("Open settings") { openLocalNetworkSettings() } }
+                row("Pairing") { Button("Pair a different phone") { model.pairNewPhone() } }
             }
-            Section("Phone") {
-                LabeledContent("Status", value: model.state.connected ? "Connected to \(model.state.phoneName)" : "Not connected")
-                LabeledContent("Local Network access") { Button("Open Privacy Settings…") { openLocalNetworkSettings() } }
-                LabeledContent("Pairing") { Button("Pair a Different Phone…") { model.pairNewPhone() } }
-            }
+            .buttonStyle(PillStyle())
+            .padding(.horizontal, 24)
+            Spacer()
         }
-        .formStyle(.grouped)
-        .frame(width: 460)
-        .fixedSize(horizontal: false, vertical: true)
         .onDisappear { preview?.stop() }
+    }
+
+    private func row(_ title: String, @ViewBuilder control: () -> some View) -> some View {
+        HStack {
+            Text(title)
+            Spacer()
+            control()
+        }
+        .padding(.vertical, 12)
+        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
     }
 
     private func chooseRingtone() {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
         if panel.runModal() == .OK, let url = panel.url { ringtone = url.path }
+    }
+}
+
+/// A title and what is under it.
+struct Page<Content: View>: View {
+    let title: String
+    @ViewBuilder let content: Content
+
+    init(_ title: String, @ViewBuilder content: () -> Content) {
+        self.title = title
+        self.content = content()
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 14) {
+            Text(title).font(.system(size: 24, weight: .semibold)).padding(.horizontal, 24)
+            content
+        }
+        .padding(.top, 20)
+        .frame(maxWidth: 560, maxHeight: .infinity, alignment: .top)
     }
 }
 
