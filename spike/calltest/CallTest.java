@@ -118,15 +118,15 @@ public class CallTest {
     }
 
     private static void tryQuiet(Context context, AudioManager audio) throws Exception {
-        String[] names = {"volume zero", "policy volume zero", "master mute", "driver setting"};
+        String[] names = {"normal, nothing changed", "volume zero", "policy volume zero", "master mute", "driver setting"};
         AudioRecord record = fromCaller(context);
         record.startRecording();
         int volume = audio.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
         byte[] sound = new byte[640];
-        for (int way = 1; way <= names.length; way++) {
-            System.err.println("WAY " + way + " (" + names[way - 1] + "): listen to the PHONE now");
+        for (int way = 0; way < names.length; way++) {
+            System.err.println("WAY " + way + " (" + names[way] + "): listen to the PHONE now");
             try {
-                quiet(audio, way, true);
+                if (way > 0) quiet(audio, way, true);
                 int peak = 0;
                 for (int total = 0; total < RATE * 2 * 7; ) {
                     int read = record.read(sound, 0, sound.length);
@@ -138,7 +138,7 @@ public class CallTest {
             } catch (Exception e) {
                 System.err.println("  refused: " + (e.getCause() != null ? e.getCause() : e));
             } finally {
-                try { quiet(audio, way, false); } catch (Exception e) { System.err.println("  undo: " + e); }
+                try { if (way > 0) quiet(audio, way, false); } catch (Exception e) { System.err.println("  undo: " + e); }
                 audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, volume, 0);
             }
             Thread.sleep(1500);
