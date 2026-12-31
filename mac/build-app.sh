@@ -8,6 +8,9 @@ rm -rf "$app"
 mkdir -p "$app/Contents/MacOS" "$app/Contents/Resources"
 cp Info.plist "$app/Contents/"
 cp Resources/Airoid.icns "$app/Contents/Resources/"
+# shortcut: the phone helper still lives with the audio test; give it its own folder before release.
+sh ../spike/calltest/run.sh build
+cp ../spike/calltest/build/calltest.jar "$app/Contents/Resources/"
 cp "$(swift build -c release --show-bin-path)/Airoid" "$app/Contents/MacOS/"
 codesign -f -s - "$app"
 if [ "$1" = open ]; then open "$app"; fi

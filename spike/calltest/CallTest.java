@@ -80,6 +80,13 @@ public class CallTest {
         return builder.build();
     }
 
+    // The caller is heard on the Mac alone, as AndroMac does it. Muting can be refused: then as low as it goes.
+    private static void silence(AudioManager audio) {
+        audio.adjustStreamVolume(AudioManager.STREAM_VOICE_CALL, AudioManager.ADJUST_MUTE, 0);
+        if (!audio.isStreamMute(AudioManager.STREAM_VOICE_CALL))
+            audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, audio.getStreamMinVolume(AudioManager.STREAM_VOICE_CALL), 0);
+    }
+
     public static void main(String[] args) throws Exception {
         boolean live = args.length > 0 && args[0].equals("live");
         Looper.prepareMainLooper();
@@ -87,6 +94,8 @@ public class CallTest {
         Context context = new Shell((Context) app.getMethod("getSystemContext").invoke(app.getMethod("systemMain").invoke(null)));
         AudioManager audio = (AudioManager) context.getSystemService(Context.AUDIO_SERVICE);
         System.err.println(Build.MANUFACTURER + " " + Build.MODEL + ", Android API " + Build.VERSION.SDK_INT);
+        // The app starts this the moment the call is answered, a little before the line is up.
+        for (int i = 0; i < 30 && audio.getMode() != AudioManager.MODE_IN_CALL; i++) Thread.sleep(100);
         if (audio.getMode() != AudioManager.MODE_IN_CALL) {
             System.err.println("no phone call is active (audio mode " + audio.getMode() + ")");
             System.exit(3);
@@ -108,7 +117,9 @@ public class CallTest {
 
         boolean wasMuted = audio.isMicrophoneMute();
         audio.setMicrophoneMute(true); // so the caller only hears what the Mac sends
+        int volume = audio.getStreamVolume(AudioManager.STREAM_VOICE_CALL);
         try {
+            if (live) silence(audio);
             Thread speaking = null;
             if (track != null) {
                 speaking = new Thread(() -> {
@@ -148,6 +159,10 @@ public class CallTest {
             if (speaking != null && !live) speaking.join(8000);
         } finally {
             audio.setMicrophoneMute(wasMuted);
+            if (live) {
+                audio.adjustStreamVolume(AudioManager.STREAM_VOICE_CALL, AudioManager.ADJUST_UNMUTE, 0);
+                audio.setStreamVolume(AudioManager.STREAM_VOICE_CALL, volume, 0);
+            }
         }
         System.exit(0);
     }

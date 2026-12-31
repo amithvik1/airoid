@@ -8,9 +8,9 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 
 ## Status
 
-Pairing (slice 1) works on the realme, including reconnect. **Now:** the call popup (slice 2,
-branch `calls`) is built and unit-tested on the Mac; not yet tried on a real call.
-Next: call audio over adb, then dialling and contact search.
+Pairing and the call popup work on the realme. **Now:** call audio on the Mac (branch `calls`)
+is built; not yet tried on a real call. Next: dialling and contact search.
+The popup copies macOS's iPhone call banner (owner's choice), not `docs/design/ui.html`.
 
 ## Audio spike result: Bluetooth call audio FAILS
 

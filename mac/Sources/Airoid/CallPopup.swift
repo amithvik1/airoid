@@ -1,12 +1,14 @@
-// The call popups of docs/design/ui.html: top right, over whatever is on screen.
+// Looks and sounds like the banner macOS shows when an iPhone rings.
 import AiroidCore
 import SwiftUI
 
 @MainActor
 final class CallPopup {
     private var panel: NSPanel?
+    private var ringtone: NSSound?
 
     func update(_ model: Model) {
+        ring(model.state.call != nil && model.state.call?.answered == nil)
         guard model.state.call != nil else {
             panel?.close()
             panel = nil
@@ -26,11 +28,22 @@ final class CallPopup {
         panel.contentView = view
         panel.setContentSize(view.fittingSize)
         if let screen = NSScreen.main?.visibleFrame {
-            panel.setFrameTopLeftPoint(NSPoint(x: screen.maxX - view.fittingSize.width - 16, y: screen.maxY - 16))
+            panel.setFrameTopLeftPoint(NSPoint(x: screen.maxX - view.fittingSize.width - 4, y: screen.maxY - 4))
         }
         panel.orderFrontRegardless()
-        NSSound(named: "Glass")?.play()
         self.panel = panel
+    }
+
+    private func ring(_ on: Bool) {
+        if !on {
+            ringtone?.stop()
+            ringtone = nil
+        } else if ringtone == nil {
+            let file = "/System/Library/PrivateFrameworks/ToneLibrary.framework/Versions/A/Resources/Ringtones/Reflection.m4r"
+            ringtone = NSSound(contentsOfFile: file, byReference: true) ?? NSSound(named: "Glass")
+            ringtone?.loops = true
+            ringtone?.play()
+        }
     }
 }
 
@@ -44,36 +57,31 @@ private struct CallView: View {
 
     var body: some View {
         let call = model.state.call
-        VStack(alignment: .leading, spacing: 4) {
-            Wave(on: true)
-            Text(title(call)).font(.system(size: 24, weight: .semibold)).lineLimit(1).padding(.top, 10)
-            Group {
-                if let answered = call?.answered {
-                    Text(answered, style: .timer)
-                } else if call?.name.isEmpty == false {
-                    Text(call?.number ?? "")
-                } else {
-                    Text("Incoming call")
+        HStack(spacing: 12) {
+            Image(systemName: "person.fill").font(.system(size: 22)).foregroundStyle(.white)
+                .frame(width: 44, height: 44).background(Color.gray.gradient, in: Circle())
+                .accessibilityHidden(true)
+            VStack(alignment: .leading, spacing: 1) {
+                Text(title(call)).font(.headline).lineLimit(1)
+                Group {
+                    if let problem = model.audioProblem {
+                        Text(problem).lineLimit(2)
+                    } else if let answered = call?.answered {
+                        Text(answered, style: .timer).monospacedDigit()
+                    } else {
+                        Text("from \(model.state.phoneName)").lineLimit(1)
+                    }
                 }
+                .font(.subheadline).foregroundStyle(.secondary)
             }
-            .monospacedDigit().foregroundStyle(Color.muted)
-            HStack(spacing: 10) {
-                if call?.answered == nil {
-                    pill("Decline", text: Color(hex: 0x1C0304), fill: AnyShapeStyle(Color(hex: 0xFF5D63))) { model.end() }
-                    pill("Answer", text: Color(hex: 0x061605), fill: AnyShapeStyle(LinearGradient(
-                        colors: [Color(hex: 0xA8E63D), .teal], startPoint: .topLeading, endPoint: .bottomTrailing))) { model.answer() }
-                } else {
-                    pill("Hang up", text: Color(hex: 0x1C0304), fill: AnyShapeStyle(Color(hex: 0xFF5D63))) { model.end() }
-                }
-            }
-            .padding(.top, 16)
+            .frame(maxWidth: .infinity, alignment: .leading)
+            round("phone.down.fill", Color.red, call?.answered == nil ? "Decline" : "Hang up") { model.end() }
+            if call?.answered == nil { round("phone.fill", Color.green, "Answer") { model.answer() } }
         }
-        .foregroundStyle(Color(hex: 0xF2F4F5))
-        .padding(22)
-        .frame(width: 340, alignment: .leading)
-        .background(Color.surface, in: RoundedRectangle(cornerRadius: 18))
-        .overlay(RoundedRectangle(cornerRadius: 18).strokeBorder(Color.line))
-        .preferredColorScheme(.dark)
+        .padding(14)
+        .frame(width: 344)
+        .modifier(BannerBackground())
+        .padding(12)  // room for the shadow
     }
 
     private func title(_ call: Server.Call?) -> String {
@@ -82,12 +90,23 @@ private struct CallView: View {
         return call.number.isEmpty ? "Unknown caller" : call.number
     }
 
-    private func pill(_ label: String, text: Color, fill: AnyShapeStyle, action: @escaping () -> Void) -> some View {
+    private func round(_ symbol: String, _ color: Color, _ label: String, action: @escaping () -> Void) -> some View {
         Button(action: action) {
-            Text(label).font(.system(size: 14, weight: .semibold)).foregroundStyle(text)
-                .frame(maxWidth: .infinity).padding(.vertical, 10)
-                .background(fill, in: Capsule()).contentShape(Capsule())
+            Image(systemName: symbol).font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 40, height: 40).background(color, in: Circle()).contentShape(Circle())
         }
-        .buttonStyle(.plain)
+        .buttonStyle(.plain).accessibilityLabel(label).help(label)
+    }
+}
+
+private struct BannerBackground: ViewModifier {
+    func body(content: Content) -> some View {
+        if #available(macOS 26, *) {
+            content.glassEffect(.regular, in: .rect(cornerRadius: 24))
+        } else {
+            content.background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24))
+                .materialActiveAppearance(.active)
+                .shadow(color: .black.opacity(0.25), radius: 8, y: 3)
+        }
     }
 }

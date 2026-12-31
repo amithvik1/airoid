@@ -1,4 +1,5 @@
 import AiroidCore
+import AVFoundation
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 
@@ -7,13 +8,17 @@ final class Model {
     var state = Server.State()
     private var server: Server?
     private let popup = CallPopup()
+    private var audio: CallAudio?
+    var audioProblem: String?
 
     init() {
+        AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
         do {
             let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid")) { [weak self] state in
                 Task { @MainActor in
                     guard let self else { return }
                     self.state = state
+                    self.followCall()
                     self.popup.update(self)
                 }
             }
@@ -25,6 +30,21 @@ final class Model {
     }
 
     func pairNewPhone() { server?.pairNewPhone() }
+    /// Sound is on the Mac exactly while a call answered here is running.
+    private func followCall() {
+        if state.call?.answered == nil {
+            audio?.stop()
+            audio = nil
+            audioProblem = nil
+        } else if audio == nil {
+            let audio = CallAudio(model: state.phoneName) { [weak self] problem in
+                Task { @MainActor in self?.audioProblem = problem }
+            }
+            audio.start()
+            self.audio = audio
+        }
+    }
+
     func search() { server?.search() }
     func answer() { server?.answer() }
     func end() { server?.end() }
