@@ -54,5 +54,5 @@ private func run(user: Float, caller: Float, distortion: Bool = false) -> (voice
 
 @Test func removesTheDistortedLeftover() {
     let result = run(user: 0, caller: 8000, distortion: true)
-    #expect(power(result.out) < power(result.echo) / 300)  // 25 dB down
+    #expect(power(result.out) < power(result.echo) / 1000)  // 30 dB down
 }

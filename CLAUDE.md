@@ -35,7 +35,9 @@ the phone's own mute button did. So `CallMuter` (InCallService) presses it, whic
 Speaker echo on the Mac is removed by `EchoCanceller` (SpeexDSP, vendored in `mac/Sources/CSpeex`),
 which subtracts what the Mac plays from its mic: on the MacBook's own speakers about 25 dB after a few
 seconds, 8 dB in the first two (measured 2026-12-31). Speex's leftover-echo stage only runs with
-its denoise flag on (noise suppression is set to 0 dB); off, the caller heard a distorted echo. Do not go back to turning the mic down while
+its denoise flag on (noise suppression is set to 0 dB); off, the caller heard a distorted echo.
+A last step turns down 10 ms pieces that were nearly all echo (6 dB more while the caller talks).
+Tried and dropped: keeping the learnt room between calls, longer tail, stronger speex suppression. Do not go back to turning the mic down while
 the caller talks (the user's loudness jumped) or Apple voice processing (sounded bad, swallowed the
 first words). The mic is read through `AVAudioSinkNode`: a tap delivers 100 ms lumps.
 The phone helper's report for the last call is in `~/Library/Application Support/Airoid/call.log`.
