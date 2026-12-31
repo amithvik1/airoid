@@ -23,20 +23,16 @@ struct MainView: View {
     @State private var number = ""
     @State private var person: Server.Contact?  // whose card is open over the list
     @State private var dropping = false
-    @Namespace private var highlight
-    @Environment(\.accessibilityReduceMotion) private var still
 
     var body: some View {
-        ZStack {
+        Group {
             if let code = model.state.pairingCode {
-                pairing(code).transition(.fadeThrough())
+                pairing(code)
             } else {
                 HStack(spacing: 0) {
                     rail
                     Rectangle().fill(Color.line).frame(width: 1)
-                    ZStack { pane }.frame(maxWidth: .infinity, maxHeight: .infinity).clipped()
-                        .animation(.smooth(duration: 0.3), value: model.section)
-                        .animation(.smooth(duration: 0.3), value: person == nil)
+                    pane.frame(maxWidth: .infinity, maxHeight: .infinity)
                         .safeAreaInset(edge: .bottom, spacing: 0) { problems }
                 }
                 .overlay {
@@ -52,11 +48,8 @@ struct MainView: View {
                     model.section = .files
                     return true
                 } isTargeted: { dropping = $0 && model.state.connected }
-                .animation(.easeOut(duration: 0.15), value: dropping)
-                .transition(.fadeThrough())
             }
         }
-        .animation(.smooth(duration: 0.35), value: model.state.pairingCode == nil)
         .frame(minWidth: 640, minHeight: 620)
         .background(Color.ground)
         .foregroundStyle(Color.ink)
@@ -92,34 +85,24 @@ struct MainView: View {
                 .foregroundStyle(here ? Color.teal : Color.muted)
                 .frame(maxWidth: .infinity, alignment: .leading)
                 .padding(.horizontal, 10).padding(.vertical, 8)
-                .background {
-                    // One highlight that slides between the items.
-                    if here {
-                        RoundedRectangle(cornerRadius: 9).fill(Color.teal.opacity(0.1))
-                            .matchedGeometryEffect(id: "here", in: highlight)
-                    }
-                }
+                .background(here ? Color.teal.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 9))
                 .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .animation(still ? nil : .snappy(duration: 0.3), value: model.section)
         .accessibilityAddTraits(here ? .isSelected : [])
     }
 
     @ViewBuilder private var pane: some View {
         if let person {
             PersonView(model: model, person: person) { self.person = nil }
-                .transition(.slide(x: still ? 0 : 48))
         } else {
-            Group { switch model.section {
+            switch model.section {
             case .keypad: KeypadView(model: model, number: $number)
             case .recents: RecentsView(model: model) { person = $0 }
             case .contacts: ContactsView(model: model) { person = $0 }
             case .files: FilesView(model: model)
             case .settings: SettingsView(model: model)
-            } }
-            .id(model.section)
-            .transition(.fadeThrough(y: still ? 0 : 14))
+            }
         }
     }
 
