@@ -9,8 +9,7 @@ struct RecentsView: View {
 
     var body: some View {
         let shown = model.state.recents.filter { matches(search, $0.name, [$0.number]) }
-        Page("Recents") {
-            SearchField(text: $search)
+        Page("Recents") { SearchField(text: $search) } content: {
             Rows(empty: shown.isEmpty ? (search.isEmpty ? "Calls show up here while your phone is connected." : "No match.") : nil) {
                 ForEach(shown) { recent in
                     let name = recent.name.isEmpty ? recent.number : recent.name
@@ -39,8 +38,7 @@ struct ContactsView: View {
 
     var body: some View {
         let shown = model.state.contacts.filter { matches(search, $0.name, $0.numbers) }
-        Page("Contacts") {
-            SearchField(text: $search)
+        Page("Contacts") { SearchField(text: $search) } content: {
             Rows(empty: shown.isEmpty ? (search.isEmpty ? "They appear once your phone is connected." : "No match.") : nil) {
                 ForEach(shown, id: \.self) { person in
                     PersonRow(model: model, name: person.name, number: person.numbers.first ?? "", missed: false) {
@@ -63,17 +61,19 @@ struct SearchField: View {
     @Binding var text: String
 
     var body: some View {
-        HStack(spacing: 8) {
+        HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.muted)
             TextField("Name or number", text: $text).textFieldStyle(.plain)
         }
-        .padding(.horizontal, 14).padding(.vertical, 10)
-        .background(Color.raised, in: Capsule())
-        .padding(.horizontal, 24)
+        .font(.system(size: 13))
+        .padding(.horizontal, 8).padding(.vertical, 5)
+        .background(Color.surface, in: RoundedRectangle(cornerRadius: 7))
+        .overlay(RoundedRectangle(cornerRadius: 7).strokeBorder(Color.line))
+        .frame(width: 200)
     }
 }
 
-/// A scrolling list of rows, or a line saying why there are none.
+/// A scrolling panel of rows, or a line saying why there are none.
 struct Rows<Content: View>: View {
     let empty: String?
     @ViewBuilder let content: Content
@@ -84,8 +84,10 @@ struct Rows<Content: View>: View {
                 .padding(32).frame(maxWidth: .infinity, maxHeight: .infinity)
         } else {
             ScrollView {
-                LazyVStack(spacing: 2) { content }.padding(.horizontal, 16).padding(.bottom, 16)
+                LazyVStack(spacing: 0) { content }.padding(4).modifier(Panel())
+                    .padding(.horizontal, 24).padding(.bottom, 20)
             }
+            .scrollIndicators(.never)
         }
     }
 }
@@ -103,22 +105,24 @@ private struct PersonRow<Detail: View>: View {
         HStack(spacing: 12) {
             Button(action: open) {
                 HStack(spacing: 12) {
-                    Avatar(name: name, size: 36)
-                    VStack(alignment: .leading, spacing: 2) {
-                        Text(name.isEmpty ? "Unknown caller" : name).font(.system(size: 14, weight: .medium)).lineLimit(1)
+                    Avatar(name: name, size: 30)
+                    VStack(alignment: .leading, spacing: 1) {
+                        Text(name.isEmpty ? "Unknown caller" : name).font(.system(size: 13, weight: .medium)).lineLimit(1)
                             .foregroundStyle(missed ? Color.danger : Color.ink)
-                        detail.font(.system(size: 12)).foregroundStyle(Color.muted).lineLimit(1)
+                        detail.font(.system(size: 11)).foregroundStyle(Color.muted).lineLimit(1)
                     }
                     Spacer()
                 }
                 .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            CircleButton(symbol: "phone.fill", label: "Call \(name)") { model.dial(number, name: name) }
+            // Shown on hover to keep the list quiet; still there for VoiceOver.
+            CircleButton(symbol: "phone.fill", label: "Call \(name)", fill: .call, ink: .white) { model.dial(number, name: name) }
                 .disabled(!model.canCall || number.isEmpty)
+                .opacity(hover ? 1 : 0.001)
         }
-        .padding(8)
-        .background(hover ? Color.surface : .clear, in: RoundedRectangle(cornerRadius: 12))
+        .padding(.horizontal, 8).padding(.vertical, 6)
+        .background(hover ? Color.white.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 7))
         .onHover { hover = $0 }
         .contextMenu {
             if !number.isEmpty {

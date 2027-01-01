@@ -1,7 +1,7 @@
 import AiroidCore
 import SwiftUI
 
-/// Initials in teal on a dark disc.
+/// Initials on a grey disc.
 struct Avatar: View {
     let name: String
     var size: CGFloat = 32
@@ -16,7 +16,7 @@ struct Avatar: View {
                 Text(String(initials).uppercased()).font(.system(size: size * 0.36, weight: .semibold, design: .rounded))
             }
         }
-        .foregroundStyle(system ? .white : Color.teal)
+        .foregroundStyle(system ? .white : Color.ink)
         .frame(width: size, height: size)
         .background(system ? AnyShapeStyle(Color.gray.gradient) : AnyShapeStyle(Color.raised), in: Circle())
         .accessibilityHidden(true)
@@ -33,33 +33,37 @@ struct KeyGrid: View {
                                ("7", "PQRS"), ("8", "TUV"), ("9", "WXYZ"), ("*", ""), ("0", "+"), ("#", "")]
 
     var body: some View {
-        LazyVGrid(columns: Array(repeating: GridItem(.fixed(size), spacing: size * 0.3), count: 3), spacing: size * 0.18) {
+        let width = system ? size : size * 1.5
+        let gap: CGFloat = system ? size * 0.3 : 8
+        LazyVGrid(columns: Array(repeating: GridItem(.fixed(width), spacing: gap), count: 3), spacing: system ? size * 0.18 : 8) {
             ForEach(Self.keys, id: \.0) { key, letters in
                 Button { press(key) } label: {
                     VStack(spacing: -1) {
-                        Text(key).font(.system(size: size * 0.4, weight: .light, design: .rounded))
+                        Text(key).font(.system(size: size * 0.4, weight: .regular))
                         if !letters.isEmpty, size > 50 {
-                            Text(letters).font(.system(size: 9, weight: .semibold)).tracking(1.5).foregroundStyle(Color.muted)
+                            Text(letters).font(.system(size: 9, weight: .medium)).tracking(1).foregroundStyle(Color.muted)
                         }
                     }
                     .foregroundStyle(system ? Color.primary : Color.ink)
-                    .frame(width: size, height: size)
+                    .frame(width: width, height: size)
                 }
                 .buttonStyle(KeyStyle(system: system))
             }
         }
+        .fixedSize()
     }
 }
 
+/// Round in the call banner, as macOS has it; rectangular keys in the window.
 private struct KeyStyle: ButtonStyle {
     let system: Bool
 
     func makeBody(configuration: Configuration) -> some View {
+        let shape = system ? AnyShape(Circle()) : AnyShape(RoundedRectangle(cornerRadius: 10))
         configuration.label
-            .background(system ? AnyShapeStyle(Color.primary.opacity(configuration.isPressed ? 0.3 : 0.1))
-                               : AnyShapeStyle(configuration.isPressed ? Color.teal.opacity(0.28) : Color.raised.opacity(0.6)),
-                        in: Circle())
-            .contentShape(Circle())
+            .background(system ? Color.primary.opacity(configuration.isPressed ? 0.3 : 0.1)
+                               : configuration.isPressed ? Color.raised : Color.surface, in: shape)
+            .contentShape(shape)
     }
 }
 
@@ -79,27 +83,38 @@ struct KeypadView: View {
     }
 
     var body: some View {
-        VStack(spacing: 20) {
-            VStack(spacing: 4) {
+        VStack(spacing: 14) {
+            VStack(spacing: 2) {
                 TextField("Enter a number", text: $number)
-                    .textFieldStyle(.plain).font(.system(size: 32, weight: .light, design: .rounded))
+                    .textFieldStyle(.plain).font(.system(size: 28, weight: .regular))
                     .multilineTextAlignment(.center).focused($typing)
+                    .padding(.horizontal, 28)
                     .onSubmit(call)
+                    .overlay(alignment: .leading) {
+                        Button { number += "+" } label: { Image(systemName: "plus") }
+                            .buttonStyle(PressStyle()).foregroundStyle(Color.muted).accessibilityLabel("Plus")
+                    }
+                    .overlay(alignment: .trailing) {
+                        if !number.isEmpty {
+                            Button { number = String(number.dropLast()) } label: { Image(systemName: "delete.left") }
+                                .buttonStyle(PressStyle()).foregroundStyle(Color.muted).accessibilityLabel("Delete")
+                        }
+                    }
                 Button(match.map { "\($0.name), \($0.number)" } ?? " ") { number = match?.number ?? number }
-                    .buttonStyle(.plain).font(.system(size: 13)).foregroundStyle(Color.teal)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.teal)
                     .lineLimit(1).disabled(match == nil)
             }
-            .frame(maxWidth: 300)
-            KeyGrid { number += $0 }
-            HStack(spacing: 19) {
-                CircleButton(symbol: "plus", label: "Plus", size: 64, fill: AnyShapeStyle(.clear), ink: .muted) { number += "+" }
-                CircleButton(symbol: "phone.fill", label: "Call", size: 64, fill: AnyShapeStyle(.signal), ink: .onTeal, action: call)
-                    .disabled(!model.canCall || number.isEmpty)
-                CircleButton(symbol: "delete.left", label: "Delete", size: 64, fill: AnyShapeStyle(.clear), ink: .muted) {
-                    number = String(number.dropLast())
-                }
-                .disabled(number.isEmpty)
+            .frame(width: 268)
+            KeyGrid(size: 56) { number += $0 }
+            Button(action: call) {
+                Label("Call", systemImage: "phone.fill").font(.system(size: 14, weight: .semibold))
+                    .foregroundStyle(.white).frame(width: 268, height: 40)
+                    .background(Color.call, in: RoundedRectangle(cornerRadius: 10))
+                    .contentShape(Rectangle())
             }
+            .buttonStyle(PressStyle())
+            .disabled(!model.canCall || number.isEmpty)
+            .opacity(model.canCall && !number.isEmpty ? 1 : 0.4)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -125,15 +140,15 @@ struct PersonView: View {
     var body: some View {
         ScrollView {
             VStack(spacing: 12) {
-                Avatar(name: person.name, size: 88)
-                Text(person.name.isEmpty ? "Unknown caller" : person.name).font(.system(size: 24, weight: .semibold))
+                Avatar(name: person.name, size: 72)
+                Text(person.name.isEmpty ? "Unknown caller" : person.name).font(.system(size: 20, weight: .semibold))
                     .multilineTextAlignment(.center).textSelection(.enabled)
                     .padding(.bottom, 12)
                 ForEach(person.numbers.filter { !$0.isEmpty }, id: \.self) { number in
                     HStack {
                         Text(number).monospacedDigit().textSelection(.enabled)
                         Spacer()
-                        CircleButton(symbol: "phone.fill", label: "Call \(number)", fill: AnyShapeStyle(.signal), ink: .onTeal) {
+                        CircleButton(symbol: "phone.fill", label: "Call \(number)", fill: .call, ink: .white) {
                             model.dial(number, name: person.name)
                         }
                         .disabled(!model.canCall)
@@ -155,6 +170,7 @@ struct PersonView: View {
             .frame(maxWidth: 440)
             .frame(maxWidth: .infinity)
         }
+        .scrollIndicators(.never)
         .overlay(alignment: .topLeading) {
             CircleButton(symbol: "chevron.left", label: "Back", action: back).padding(16)
                 .keyboardShortcut(.cancelAction)

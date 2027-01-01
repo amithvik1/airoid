@@ -141,8 +141,9 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 - On the owner's Wi-Fi the phone's broadcasts do not reach the Mac (mDNS and ARP fail) until the
   Mac sends to the phone, so the Mac nudges the phone's last address and listens on port 47653.
 - Phone logs: `adb logcat -s Airoid`
-- UI: dark only (except the call banner, which looks like macOS's own), black with teal, as on the phone and in `docs/design/ui.html`; own controls, not stock
-  macOS ones (owner's choice 2026-12-31, after rejecting the standard macOS look). Tokens: `Theme.swift`. The phone uses Material 3 (Material Components) with a side menu
+- UI: Mac is dark graphite with a translucent sidebar, flat surfaces, no gradients, one teal for selection and primary actions,
+  green only to call, no scroll bars (owner rejected both the stock macOS look and black-with-gradients; 2027-01-01).
+  The call banner copies macOS's own. Tokens: `Theme.swift`. The phone uses Material 3 (Material Components) with a side menu.
 - Android: `cd android && ./gradlew testDebugUnitTest assembleDebug` (needs `local.properties` with `sdk.dir`)
 
 ## Git

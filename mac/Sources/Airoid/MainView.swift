@@ -31,13 +31,14 @@ struct MainView: View {
             } else {
                 HStack(spacing: 0) {
                     rail
-                    Rectangle().fill(Color.line).frame(width: 1)
+                    Rectangle().fill(.black.opacity(0.35)).frame(width: 1).ignoresSafeArea()
                     pane.frame(maxWidth: .infinity, maxHeight: .infinity)
                         .safeAreaInset(edge: .bottom, spacing: 0) { problems }
+                        .background(Color.ground.ignoresSafeArea())
                 }
                 .overlay {
                     if dropping {
-                        RoundedRectangle(cornerRadius: 16).stroke(.signal, style: StrokeStyle(lineWidth: 2, dash: [8]))
+                        RoundedRectangle(cornerRadius: 10).stroke(Color.teal, style: StrokeStyle(lineWidth: 2, dash: [8]))
                             .padding(10).allowsHitTesting(false)
                     }
                 }
@@ -60,33 +61,41 @@ struct MainView: View {
     }
 
     private var rail: some View {
-        VStack(alignment: .leading, spacing: 4) {
-            Wave(on: model.state.connected, height: 30)
-            Text(model.state.connected ? model.state.phoneName : "No phone").font(.system(size: 15, weight: .semibold))
-                .lineLimit(1).padding(.top, 8)
-            Text(model.state.connected ? "Connected" : "Looking for it").font(.system(size: 12)).foregroundStyle(Color.muted)
-            if !model.state.connected {
-                Button("Search again") { model.search() }.buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.teal)
+        VStack(alignment: .leading, spacing: 2) {
+            HStack(spacing: 10) {
+                Wave(on: model.state.connected, height: 22)
+                VStack(alignment: .leading, spacing: 1) {
+                    Text(model.state.connected ? model.state.phoneName : "No phone").font(.system(size: 13, weight: .semibold))
+                        .lineLimit(1)
+                    Text(model.state.connected ? "Connected" : "Looking for it").font(.system(size: 11)).foregroundStyle(Color.muted)
+                }
             }
-            Spacer().frame(height: 24)
+            .padding(.horizontal, 8)
+            if !model.state.connected {
+                Button("Search again") { model.search() }.buttonStyle(PillStyle()).padding(.horizontal, 8).padding(.top, 8)
+            }
+            Spacer().frame(height: 18)
             ForEach(Section.allCases.dropLast(), id: \.self) { item($0) }
             Spacer()
             item(.settings)
         }
-        .padding(.horizontal, 12).padding(.top, 20).padding(.bottom, 14)
-        .frame(width: 176, alignment: .leading)
+        .padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 10)
+        .frame(width: 190, alignment: .leading)
+        .background(SidebarMaterial().ignoresSafeArea())
     }
 
     private func item(_ section: Section) -> some View {
         let here = model.section == section
         return Button { model.section = section } label: {
-            Label { Text(section.rawValue) } icon: { Image(systemName: section.symbol).frame(width: 18) }
-                .font(.system(size: 13, weight: here ? .semibold : .regular))
-                .foregroundStyle(here ? Color.teal : Color.muted)
-                .frame(maxWidth: .infinity, alignment: .leading)
-                .padding(.horizontal, 10).padding(.vertical, 8)
-                .background(here ? Color.teal.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 9))
-                .contentShape(Rectangle())
+            HStack(spacing: 8) {
+                Image(systemName: section.symbol).frame(width: 18).foregroundStyle(Color.teal)
+                Text(section.rawValue)
+            }
+            .font(.system(size: 13))
+            .frame(maxWidth: .infinity, alignment: .leading)
+            .padding(.horizontal, 8).padding(.vertical, 6)
+            .background(here ? Color.white.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
         .accessibilityAddTraits(here ? .isSelected : [])
@@ -119,7 +128,7 @@ struct MainView: View {
             Text("Pair your phone").font(.system(size: 24, weight: .semibold))
             Image(nsImage: qrCode(code)).interpolation(.none).resizable()
                 .frame(width: 220, height: 220).padding(14)
-                .background(.white, in: RoundedRectangle(cornerRadius: 14))
+                .background(.white, in: RoundedRectangle(cornerRadius: 10))
                 .accessibilityLabel("Pairing QR code")
             Text("Open Airoid on your phone and scan this code.\nBoth need to be on the same Wi-Fi.")
                 .foregroundStyle(Color.muted).multilineTextAlignment(.center)
@@ -173,6 +182,8 @@ struct SettingsView: View {
                 row("Pairing") { Button("Pair a different phone") { model.pairNewPhone() } }
             }
             .buttonStyle(PillStyle())
+            .padding(.horizontal, 14)
+            .modifier(Panel())
             .padding(.horizontal, 24)
             Spacer()
         }
@@ -185,8 +196,9 @@ struct SettingsView: View {
             Spacer()
             control()
         }
-        .padding(.vertical, 12)
-        .overlay(alignment: .bottom) { Rectangle().fill(Color.line).frame(height: 1) }
+        .font(.system(size: 13))
+        .padding(.vertical, 10)
+        .overlay(alignment: .bottom) { if title != "Pairing" { Rectangle().fill(Color.line).frame(height: 1) } }
     }
 
     private func chooseRingtone() {
@@ -196,23 +208,31 @@ struct SettingsView: View {
     }
 }
 
-/// A title and what is under it.
-struct Page<Content: View>: View {
+/// A title, what belongs next to it, and what is under it.
+struct Page<Accessory: View, Content: View>: View {
     let title: String
+    @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
 
-    init(_ title: String, @ViewBuilder content: () -> Content) {
+    init(_ title: String, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.accessory = accessory()
         self.content = content()
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 14) {
-            Text(title).font(.system(size: 24, weight: .semibold)).padding(.horizontal, 24)
+        VStack(alignment: .leading, spacing: 12) {
+            HStack {
+                Text(title).font(.system(size: 20, weight: .semibold))
+                Spacer()
+                accessory
+            }
+            .frame(height: 28)
+            .padding(.horizontal, 24)
             content
         }
-        .padding(.top, 20)
-        .frame(maxWidth: 560, maxHeight: .infinity, alignment: .top)
+        .padding(.top, 14)
+        .frame(maxWidth: 640, maxHeight: .infinity, alignment: .top)
     }
 }
 
