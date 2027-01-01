@@ -7,7 +7,7 @@ struct HomeView: View {
     @AppStorage(Addon.media.key) private var media = false
 
     var body: some View {
-        let calls = Array(model.state.recents.prefix(3))
+        let calls = Array(Server.grouped(model.state.recents).prefix(3))
         Page("Home") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
@@ -26,7 +26,7 @@ struct HomeView: View {
                     }
                     heading("Recent calls").padding(.top, 12)
                     panel(empty: calls.isEmpty ? "No calls yet." : nil) {
-                        ForEach(calls) { call($0) }
+                        ForEach(calls, id: \.latest.id) { call($0.latest, count: $0.count) }
                     }
                 }
                 .padding(.horizontal, 24).padding(.bottom, 20)
@@ -87,12 +87,12 @@ struct HomeView: View {
         .modifier(Panel())
     }
 
-    private func call(_ recent: Server.Recent) -> some View {
+    private func call(_ recent: Server.Recent, count: Int) -> some View {
         let name = recent.name.isEmpty ? recent.number : recent.name
         return HStack(spacing: 12) {
             Avatar(name: recent.name, size: 30)
             VStack(alignment: .leading, spacing: 1) {
-                Text(name.isEmpty ? "Unknown caller" : name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text((name.isEmpty ? "Unknown caller" : name) + (count > 1 ? " (\(count))" : "")).font(.system(size: 13, weight: .medium)).lineLimit(1)
                     .foregroundStyle(recent.kind == .missed ? Color.danger : Color.ink)
                 Text("\(recent.kind.title), \(recent.date.formatted(date: .abbreviated, time: .shortened))")
                     .font(.system(size: 11)).foregroundStyle(Color.muted)

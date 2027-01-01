@@ -27,6 +27,21 @@ extension Server {
         return String(digits.suffix(10))
     }
 
+    /// Back-to-back calls with one number on one day, as one row: the latest, and how many.
+    public static func grouped(_ recents: [Recent]) -> [(latest: Recent, count: Int)] {
+        var rows: [(latest: Recent, count: Int)] = []
+        for recent in recents {
+            if let last = rows.last?.latest, !numberKey(recent.number).isEmpty,
+               numberKey(last.number) == numberKey(recent.number),
+               Calendar.current.isDate(last.date, inSameDayAs: recent.date) {
+                rows[rows.count - 1].count += 1
+            } else {
+                rows.append((recent, 1))
+            }
+        }
+        return rows
+    }
+
     /// One entry a name, holding each of its numbers once, in the order first seen.
     static func people(_ rows: [(name: String, number: String)]) -> [Contact] {
         var people: [Contact] = [], at: [String: Int] = [:], seen: Set<String> = []
