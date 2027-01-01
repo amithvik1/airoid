@@ -102,18 +102,9 @@ private struct CallView: View {
 
     private var whole: some View {
         let call = model.state.call
-        return VStack(spacing: 12) {
-            banner(call)
-            if call?.answered != nil {
-                HStack {
-                    Button(model.held ? "Resume" : "Hold") { model.held.toggle() }
-                    Button(model.onPhone ? "Sound to Mac" : "Sound to phone") { model.onPhone.toggle() }
-                }
-                .buttonStyle(PillStyle())
-            }
-        }
+        return banner(call)
         .padding(14)
-        .frame(width: 344)
+        .frame(width: call?.answered == nil ? 344 : 420)  // an answered call has two more buttons
         .modifier(BannerBackground())
         .padding(12)  // room for the shadow
         .offset(x: pulled)
@@ -127,7 +118,7 @@ private struct CallView: View {
     }
 
     private func banner(_ call: Server.Call?) -> some View {
-        HStack(spacing: 12) {
+        HStack(spacing: 10) {
             Avatar(name: call?.name ?? "", size: 44, system: true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title(call)).font(.headline).lineLimit(1)
@@ -147,6 +138,10 @@ private struct CallView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if call?.answered != nil {
                 round("mic.slash.fill", model.muted ? Color.accentColor : Color.gray, model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
+                round(model.held ? "play.fill" : "pause.fill", model.held ? Color.accentColor : Color.gray,
+                      model.held ? "Resume" : "Hold") { model.held.toggle() }
+                round(model.onPhone ? "laptopcomputer" : "iphone", model.onPhone ? Color.accentColor : Color.gray,
+                      model.onPhone ? "Sound to Mac" : "Sound to phone") { model.onPhone.toggle() }
             }
             let ringing = call?.answered == nil && call?.outgoing != true
             round("phone.down.fill", Color.red, ringing ? "Decline" : "Hang up") { model.end() }
