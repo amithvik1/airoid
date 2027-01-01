@@ -380,11 +380,13 @@ private struct AddonRow: View {
 /// A title, what belongs next to it, and what is under it.
 struct Page<Accessory: View, Content: View>: View {
     let title: String
+    let back: (() -> Void)?  // a page opened from a list: an arrow before its title, and Escape
     @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
 
-    init(_ title: String, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
+    init(_ title: String, back: (() -> Void)? = nil, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
         self.title = title
+        self.back = back
         self.accessory = accessory()
         self.content = content()
     }
@@ -392,7 +394,10 @@ struct Page<Accessory: View, Content: View>: View {
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(title).font(.system(size: 20, weight: .semibold))
+                if let back {
+                    CircleButton(symbol: "chevron.left", label: "Back", action: back).keyboardShortcut(.cancelAction)
+                }
+                Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1)
                 Spacer()
                 accessory
             }

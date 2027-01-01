@@ -78,9 +78,7 @@ struct MessagesView: View {
     }
 
     private func thread(_ conversation: Server.Conversation) -> some View {
-        Page(title(conversation)) {
-            Button("All messages") { openID = nil }.buttonStyle(PillStyle())
-        } content: {
+        Page(title(conversation), back: { openID = nil }) {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(Array(conversation.messages.enumerated()), id: \.offset) { bubble($0.element) }
