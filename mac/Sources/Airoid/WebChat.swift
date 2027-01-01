@@ -1,4 +1,4 @@
-// Google Messages and WhatsApp as their own web apps. Each is paired with the phone by its own QR code;
+// Add-ons, off until switched on in Settings: Google Messages and WhatsApp as their own web apps. Each is paired with the phone by its own QR code;
 // nothing of theirs passes through Airoid.
 import SwiftUI
 import WebKit
@@ -6,6 +6,7 @@ import WebKit
 enum ChatSite: String, CaseIterable {
     case google, whatsapp
 
+    var key: String { "addon." + rawValue }  // whether its owner switched it on
     var title: String { self == .google ? "Google Messages" : "WhatsApp" }
     var url: URL { URL(string: self == .google ? "https://messages.google.com/web" : "https://web.whatsapp.com")! }
 }
@@ -17,11 +18,20 @@ struct WebChat: NSViewRepresentable {
     func updateNSView(_ view: WKWebView, context: Context) {}
 }
 
+extension WebChat {
+    /// Switched off, its page stops running. The sign-in is kept for next time.
+    @MainActor static func close(_ site: ChatSite) { Pages.shared.close(site) }
+}
+
 /// One page for each site, kept while Airoid runs so that switching away does not reload it.
 @MainActor
 private final class Pages: NSObject, WKNavigationDelegate, WKUIDelegate {
     static let shared = Pages()
     private var views: [ChatSite: WKWebView] = [:]
+
+    func close(_ site: ChatSite) {
+        views.removeValue(forKey: site)?.load(URLRequest(url: URL(string: "about:blank")!))
+    }
 
     func view(_ site: ChatSite) -> WKWebView {
         if let view = views[site] { return view }

@@ -193,9 +193,12 @@ struct SettingsView: View {
     let model: Model
     @AppStorage(Ringtone.key) private var ringtone = Ringtone.standard
     @State private var preview: NSSound?
+    @AppStorage(ChatSite.google.key) private var google = false
+    @AppStorage(ChatSite.whatsapp.key) private var whatsapp = false
 
     var body: some View {
         Page("Settings") {
+            ScrollView {
             VStack(spacing: 0) {
                 row("Appearance") {
                     Picker("Appearance", selection: Bindable(Look.shared).mode) {
@@ -241,9 +244,38 @@ struct SettingsView: View {
             .padding(.horizontal, 14)
             .modifier(Panel())
             .padding(.horizontal, 24)
-            Spacer()
+            addons
+            }
+            .scrollIndicators(.never)
         }
         .onDisappear { preview?.stop() }
+    }
+
+    private var addons: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            Text("Add-ons").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.muted)
+            VStack(spacing: 0) {
+                addon(.google, $google)
+                Rectangle().fill(Color.line).frame(height: 1)
+                addon(.whatsapp, $whatsapp)
+            }
+            .padding(.horizontal, 14)
+            .modifier(Panel())
+            Text("Their own web apps, shown as tabs in Messages. Each asks you to sign in or scan its code.")
+                .font(.system(size: 11)).foregroundStyle(Color.muted)
+        }
+        .padding(.horizontal, 24).padding(.vertical, 16)
+    }
+
+    private func addon(_ site: ChatSite, _ on: Binding<Bool>) -> some View {
+        HStack {
+            Text(site.title)
+            Spacer()
+            Toggle(site.title, isOn: on).toggleStyle(.switch).labelsHidden().controlSize(.small)
+        }
+        .font(.system(size: 13))
+        .padding(.vertical, 10)
+        .onChange(of: on.wrappedValue) { if !on.wrappedValue { WebChat.close(site) } }
     }
 
     private var accents: some View {

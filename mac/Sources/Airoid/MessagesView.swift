@@ -1,4 +1,4 @@
-// The phone's text messages, and the web versions of Google Messages and WhatsApp next to them.
+// The phone's text messages, and whichever chat add-ons are switched on next to them.
 import AiroidCore
 import SwiftUI
 
@@ -8,15 +8,20 @@ struct MessagesView: View {
     @State private var search = ""
     @State private var draft = ""
     @AppStorage("messagesTab") private var tab = "sms"
+    @AppStorage(ChatSite.google.key) private var google = false
+    @AppStorage(ChatSite.whatsapp.key) private var whatsapp = false
 
     var body: some View {
+        let added = ChatSite.allCases.filter { $0 == .google ? google : whatsapp }
         VStack(spacing: 0) {
-            Picker("Messages from", selection: $tab) {
-                Text("SMS").tag("sms")
-                ForEach(ChatSite.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+            if !added.isEmpty {
+                Picker("Messages from", selection: $tab) {
+                    Text("SMS").tag("sms")
+                    ForEach(added, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+                }
+                .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 14)
             }
-            .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 14)
-            if let site = ChatSite(rawValue: tab) {
+            if let site = added.first(where: { $0.rawValue == tab }) {
                 WebChat(site: site).id(site).padding(.top, 10)
             } else {
                 texts

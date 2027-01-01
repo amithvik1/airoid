@@ -116,7 +116,7 @@ Mac notifications are not sent to the phone. Calls, ongoing ones and group summa
 **Text messages** are on the Mac (`SmsMirror.kt` -> `MessagesView`): the latest 200 SMS, sent when the Mac opens
 Messages and again on changes, never saved. `READ_SMS` is opt-in from the phone's menu. RCS chats are not readable.
 Sending from the Mac needs its own switch (`Share.REPLIES`, off by default, `SEND_SMS`). **Never send texts from the owner's phone to test.**
-Google Messages and WhatsApp are their own web apps in `WebChat.swift`, paired by their own QR codes.
+Google Messages and WhatsApp are optional add-ons (Settings, off by default): their own web apps in `WebChat.swift`.
 
 **Quiet:** "Pause notifications" on the Mac, and (on by default) no banners while the phone is on Do Not Disturb
 (`"dnd"` in the phone status message). Home still lists them; calls still ring.
