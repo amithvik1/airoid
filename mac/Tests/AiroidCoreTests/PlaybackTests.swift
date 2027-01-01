@@ -16,4 +16,6 @@ import Testing
     var playback = Playback()
     for _ in 0..<20 { playback.add([Int16](repeating: 1, count: 480)) }
     #expect(playback.take(20000).filter { $0 == 1 }.count == 4800)
+    #expect(playback.dropped == 20 * 480 - 4800)
+    #expect(playback.gaps == 1)  // asked for more than had arrived
 }

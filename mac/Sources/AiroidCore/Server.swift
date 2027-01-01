@@ -264,13 +264,6 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
-    /// Presses a key during a call, for menus that ask for one.
-    public func tone(_ digit: String) {
-        queue.async {
-            if let phone = self.phone { self.send(["type": "dtmf", "digit": digit], on: phone) }
-        }
-    }
-
     /// Answers a phone notification, with what was typed on the Mac.
     public func reply(to key: String, text: String) {
         queue.async {

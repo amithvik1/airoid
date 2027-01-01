@@ -96,11 +96,10 @@ phone. Contacts and everything else need Wi-Fi.
 - Dial from the Mac by number or contact search.
 - Audio uses the Mac's system default mic and speaker.
 
-Added since at the owner's request: mute, ringtone choice including none, keypad tones in a call
-(`CallMuter`), and Recents, which the Mac records itself from the calls it sees (`recents.json`; not
+Added since at the owner's request: mute, ringtone choice including none, hold and "Sound to phone" on the
+call banner (the in-call keypad was removed at the owner's request), and Recents, which the Mac records itself from the calls it sees (`recents.json`; not
 the phone's call log). Contacts are merged by name, numbers matched on their last 10 digits
-(`People.swift`). No speaker button: call sound follows the Mac's system output. Not yet: hold,
-mic picker, Mac<->phone audio switch button.
+(`People.swift`). No speaker button: call sound follows the Mac's system output.
 
 **File transfer** (both ways, over the control WebSocket): protocol in `FileShare.swift`, phone side in
 `Files.kt`. 32 KB pieces; the Mac accepts 128 KB messages because JSON escaping can double a piece.
@@ -127,7 +126,7 @@ pictures and files arriving from the phone get a banner too), folders go either 
 Also add-ons: Media remote (`Remote.kt`, polled only while Home shows it; needs Notification access), Phone controls (DND,
 wallpaper), Connect over USB (`adb -d reverse`; the phone tries 127.0.0.1 when its last address fails), Camera and sound
 (scrcpy; microphone and sound feeds stop when a call starts), Quick ring, Earbud switching (Mac side `IOBluetooth` only).
-The call banner's keypad area has Hold and "Sound to phone"; Settings has a microphone picker.
+Settings has a microphone picker.
 
 **Quiet:** "Pause notifications" on the Mac, and (on by default) no banners while the phone is on Do Not Disturb
 (`"dnd"` in the phone status message). Home still lists them; calls still ring.

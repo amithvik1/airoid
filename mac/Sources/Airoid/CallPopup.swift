@@ -32,7 +32,7 @@ final class CallPopup {
         }
         panel.orderFrontRegardless()
         self.panel = panel
-        // The keypad makes the banner taller: grow downwards from the same corner.
+        // Answering makes the banner taller: grow downwards from the same corner.
         view.rootView.resized = { [weak panel, weak view] in
             DispatchQueue.main.async {
                 guard let panel, let view else { return }
@@ -63,16 +63,12 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
 private struct CallView: View {
     let model: Model
     var resized: () -> Void = {}
-    @State private var keypad = false
-    @State private var typed = ""
 
     var body: some View {
         let call = model.state.call
         VStack(spacing: 12) {
             banner(call)
-            if keypad, call?.answered != nil {
-                Text(typed.isEmpty ? " " : typed).font(.system(.title3, design: .rounded)).lineLimit(1).truncationMode(.head)
-                KeyGrid(size: 48, system: true) { typed += $0; model.tone($0) }
+            if call?.answered != nil {
                 HStack {
                     Button(model.held ? "Resume" : "Hold") { model.held.toggle() }
                     Button(model.onPhone ? "Sound to Mac" : "Sound to phone") { model.onPhone.toggle() }
@@ -84,7 +80,7 @@ private struct CallView: View {
         .frame(width: 344)
         .modifier(BannerBackground())
         .padding(12)  // room for the shadow
-        .onChange(of: keypad) { resized() }
+        .onChange(of: call?.answered != nil) { resized() }
     }
 
     private func banner(_ call: Server.Call?) -> some View {
@@ -95,6 +91,8 @@ private struct CallView: View {
                 Group {
                     if let problem = model.audioProblem {
                         Text(problem).lineLimit(2)
+                    } else if model.held {
+                        Text("On hold")
                     } else if let answered = call?.answered {
                         Text(answered, style: .timer).monospacedDigit()
                     } else {
@@ -106,8 +104,6 @@ private struct CallView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if call?.answered != nil {
                 round("mic.slash.fill", model.muted ? Color.accentColor : Color.gray, model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
-                round("circle.grid.3x3.fill", keypad ? Color.accentColor : Color.gray,
-                      keypad ? "Less" : "Keypad, hold and sound") { keypad.toggle() }
             }
             let ringing = call?.answered == nil && call?.outgoing != true
             round("phone.down.fill", Color.red, ringing ? "Decline" : "Hang up") { model.end() }

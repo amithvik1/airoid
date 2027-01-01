@@ -42,14 +42,6 @@ class DiallingTest {
         assertNull(clipText("a".repeat(20_001)))
     }
 
-    @Test fun onlyDialPadKeysMakeTones() {
-        assertEquals('#', toneKey("#"))
-        assertNull(toneKey("12"))
-        assertNull(toneKey("a"))
-    }
-}
-
-class MirrorTest {
     @Test fun onlyRealMessagesAreMirrored() {
         assertTrue(mirrored(own = false, flags = 0, category = "msg", title = "Mira", text = "hi"))
         assertFalse(mirrored(own = true, flags = 0, category = null, title = "a", text = "b"))
