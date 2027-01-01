@@ -244,6 +244,10 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public func dial(_ number: String, name: String = "") {
         queue.async {
             guard self.call == nil, !number.isEmpty, let phone = self.phone else { return }
+            if let problem = Self.numberProblem(number) {
+                self.dialProblem = problem
+                return self.publish()
+            }
             let id = UUID()
             self.dialling = id
             self.dialProblem = nil

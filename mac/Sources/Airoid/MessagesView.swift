@@ -96,7 +96,9 @@ struct MessagesView: View {
 
     @ViewBuilder private func composer(_ conversation: Server.Conversation) -> some View {
         if conversation.number.contains(where: \.isLetter) {
-            EmptyView()  // a sender such as a bank's name cannot be answered
+            // A sender such as a bank's name, not a number.
+            Text("You cannot reply to \u{201C}\(conversation.number)\u{201D}: it is a name, not a phone number.")
+                .font(.system(size: 11)).foregroundStyle(Color.muted).padding(.bottom, 12)
         } else if model.state.canText {
             HStack(spacing: 8) {
                 TextField("Text message", text: $draft, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4)

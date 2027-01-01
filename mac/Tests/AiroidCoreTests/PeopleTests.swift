@@ -23,3 +23,15 @@ import Testing
     #expect(rows.map(\.count) == [2, 1, 1, 1, 1, 1])
     #expect(rows.first?.latest.id == calls[0].id)
 }
+
+@Test func numbersThatCannotBeDialledSayWhy() {
+    for fine in ["+91 98765-43210", "112", "*123#", "*611#", "(080) 2345.6789", "9876\u{00a0}543"] {
+        #expect(Server.numberProblem(fine) == nil, "\(fine)")
+    }
+    #expect(Server.numberProblem("98abc")?.contains("letters") == true)
+    #expect(Server.numberProblem("12;34")?.contains("only") == true)
+    #expect(Server.numberProblem("12+3")?.contains("start") == true)
+    #expect(Server.numberProblem("+")?.contains("digits") == true)
+    #expect(Server.numberProblem(String(repeating: "1", count: 41))?.contains("long") == true)
+    #expect(Server.numberProblem("**21*5550100#")?.contains("forward") == true)
+}
