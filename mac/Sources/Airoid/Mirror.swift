@@ -5,38 +5,40 @@ import AppKit
 
 @MainActor
 final class Mirror {
-    private var process: Process?
-    private var starting = false
+    private var processes: [String: Process] = [:]  // by package; "" is the phone's own screen
+    private var starting: Set<String> = []
 
-    func open(model: String, title: String) {
-        if let process, process.isRunning {
+    /// The phone's screen, or `app` on a new screen of its own.
+    func open(model: String, title: String, app: String = "") {
+        if let process = processes[app], process.isRunning {
             NSRunningApplication(processIdentifier: process.processIdentifier)?.activate()
             return
         }
-        guard !starting else { return }
+        guard !starting.contains(app) else { return }
         let scrcpy = ["/opt/homebrew/bin/scrcpy", "/usr/local/bin/scrcpy"].first(where: FileManager.default.isExecutableFile)
         guard let scrcpy else { return fail("Install scrcpy first: run \u{201C}brew install scrcpy\u{201D} in Terminal.") }
         guard let adb = adbPath() else { return fail("Install adb to mirror the phone.") }
-        starting = true
+        starting.insert(app)
         Task {
             // Off the main thread: the first adb command can take seconds to answer.
             let listing = await Task.detached { Self.devices(adb) }.value
-            starting = false
+            starting.remove(app)
             guard let serial = adbSerial(in: listing, model: model) else {
                 return fail("Connect the phone with USB or wireless debugging.")
             }
-            run(scrcpy, adb: adb, serial: serial, title: title)
+            run(scrcpy, adb: adb, serial: serial, title: title, app: app)
         }
     }
 
-    private func run(_ scrcpy: String, adb: String, serial: String, title: String) {
-        let log = URL.applicationSupportDirectory.appending(path: "Airoid/mirror.log")
+    private func run(_ scrcpy: String, adb: String, serial: String, title: String, app: String) {
+        let log = URL.applicationSupportDirectory.appending(path: "Airoid/mirror\(app.isEmpty ? "" : "-app").log")
         FileManager.default.createFile(atPath: log.path, contents: nil)
         let output = try? FileHandle(forWritingTo: log)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: scrcpy)
         // No audio: scrcpy would take the phone's sound, and call sound is not its job.
         process.arguments = ["--serial", serial, "--no-audio", "--window-title", title]
+            + (app.isEmpty ? [] : ["--new-display", "--start-app=\(app)"])
         // A second, different adb would restart the adb server and cut a call's sound.
         process.environment = ProcessInfo.processInfo.environment.merging(["ADB": adb]) { $1 }
         process.standardOutput = output
@@ -49,7 +51,7 @@ final class Mirror {
         }
         do {
             try process.run()
-            self.process = process
+            processes[app] = process
         } catch {
             fail(error.localizedDescription)
         }

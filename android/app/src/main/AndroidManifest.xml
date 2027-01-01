@@ -27,6 +27,7 @@
     </queries>
 
     <application
+        android:name=".App"
         android:allowBackup="false"
         android:icon="@mipmap/ic_launcher"
         android:theme="@style/Airoid"
@@ -65,6 +66,7 @@
         </service>
         <activity android:name=".ScanActivity" android:screenOrientation="portrait" />
         <activity android:name=".NotificationAppsActivity" />
+        <activity android:name=".ThemeActivity" />
         <activity android:name=".ScreenShareActivity" android:theme="@android:style/Theme.Translucent.NoTitleBar"
             android:excludeFromRecents="true" android:taskAffinity="" />
         <service android:name=".MirrorService" android:foregroundServiceType="mediaProjection" />

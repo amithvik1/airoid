@@ -1,20 +1,65 @@
-// A graphite Mac utility: flat surfaces, one teal for what is selected or primary, green only to call.
+// A graphite (or paper) Mac utility: flat surfaces, one accent for what is selected or primary, green only to call.
+import AiroidCore
 import SwiftUI
+
+/// The owner's choice of light or dark and of accent. Views that read it redraw when it changes.
+@MainActor @Observable
+final class Look {
+    static let shared = Look()
+    static let presets: [(name: String, color: Int)] = [
+        ("Mint", 0x9ED4C3), ("Sage", 0xAFC8A4), ("Sky", 0xA9C8E8), ("Lavender", 0xBFB3E3),
+        ("Rose", 0xE8B4C0), ("Peach", 0xEFC3A4),
+    ]
+
+    var mode = UserDefaults.standard.string(forKey: "appearance") ?? "system" {
+        didSet {
+            UserDefaults.standard.set(mode, forKey: "appearance")
+            apply()
+        }
+    }
+    var accent = UserDefaults.standard.object(forKey: "accent") as? Int ?? presets[0].color {
+        didSet { UserDefaults.standard.set(accent, forKey: "accent") }
+    }
+
+    /// nil follows the Mac's own setting.
+    func apply() {
+        NSApplication.shared.appearance = switch mode {
+        case "light": NSAppearance(named: .aqua)
+        case "dark": NSAppearance(named: .darkAqua)
+        default: nil
+        }
+    }
+}
 
 extension Color {
     init(hex: UInt32) {
         self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
-    static let ground = Color(hex: 0x1D1D1D)
-    static let surface = Color(hex: 0x272727)
-    static let raised = Color(hex: 0x363636)
-    static let line = Color.white.opacity(0.08)
-    static let ink = Color(hex: 0xECEDEF)
-    static let muted = Color(hex: 0x9E9E9E)
-    static let teal = Color(hex: 0x5CC8BE)
+    /// One colour for light, one for dark.
+    private static func either(_ light: Int, _ dark: Int) -> Color {
+        Color(nsColor: NSColor(name: nil) { appearance in
+            let hex = appearance.bestMatch(from: [.aqua, .darkAqua]) == .darkAqua ? dark : light
+            return NSColor(srgbRed: CGFloat(hex >> 16 & 0xFF) / 255, green: CGFloat(hex >> 8 & 0xFF) / 255,
+                           blue: CGFloat(hex & 0xFF) / 255, alpha: 1)
+        })
+    }
+    static let ground = either(0xF4F4F5, 0x1D1D1D)
+    static let surface = either(0xFFFFFF, 0x272727)
+    static let raised = either(0xE8E8EB, 0x363636)
+    static let ink = either(0x1D1D1F, 0xECEDEF)
+    static let line = ink.opacity(0.1)
+    static let muted = either(0x606066, 0x9E9E9E)
     static let call = Color(hex: 0x34B36A)
-    static let danger = Color(hex: 0xF06A6E)
-    static let onTeal = Color(hex: 0x0B2624)
+    static let danger = either(0xC2343A, 0xF06A6E)
+
+    @MainActor static var accent: Color {
+        let picked = Look.shared.accent
+        return either(Tint.legible(picked, on: 0xFFFFFF), Tint.legible(picked, on: 0x272727))
+    }
+    @MainActor static var onAccent: Color {
+        let picked = Look.shared.accent
+        return either(Tint.ink(on: Tint.legible(picked, on: 0xFFFFFF)), Tint.ink(on: Tint.legible(picked, on: 0x272727)))
+    }
 }
 
 /// The desktop showing through, as in Finder's sidebar.
@@ -47,7 +92,7 @@ struct Wave: View {
                 Capsule().frame(width: height * 0.11, height: height * (on ? tall : 0.11))
             }
         }
-        .foregroundStyle(on ? Color.teal : Color.raised)
+        .foregroundStyle(on ? Color.accent : Color.raised)
         .frame(height: height)
         .animation(.spring(duration: 0.5), value: on)
         .accessibilityHidden(true)
@@ -68,9 +113,9 @@ struct PillStyle: ButtonStyle {
     func makeBody(configuration: Configuration) -> some View {
         configuration.label
             .font(.system(size: 13, weight: .medium))
-            .foregroundStyle(go ? Color.onTeal : Color.ink)
+            .foregroundStyle(go ? Color.onAccent : Color.ink)
             .padding(.horizontal, 12).padding(.vertical, 5)
-            .background(go ? Color.teal : Color.raised, in: RoundedRectangle(cornerRadius: 7))
+            .background(go ? Color.accent : Color.raised, in: RoundedRectangle(cornerRadius: 7))
             .opacity(!enabled ? 0.35 : configuration.isPressed ? 0.7 : 1)
             .contentShape(Rectangle())
     }

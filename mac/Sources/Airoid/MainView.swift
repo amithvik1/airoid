@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Section: String, CaseIterable {
-    case home = "Home", keypad = "Keypad", recents = "Recents", contacts = "Contacts", messages = "Messages", files = "Files", settings = "Settings"
+    case home = "Home", keypad = "Keypad", recents = "Recents", contacts = "Contacts", messages = "Messages", files = "Files", apps = "Apps", settings = "Settings"
 
     var symbol: String {
         switch self {
@@ -15,6 +15,7 @@ enum Section: String, CaseIterable {
         case .contacts: "person.2"
         case .messages: "message"
         case .files: "arrow.up.arrow.down"
+        case .apps: "square.grid.3x3"
         case .settings: "gearshape"
         }
     }
@@ -33,14 +34,14 @@ struct MainView: View {
             } else {
                 HStack(spacing: 0) {
                     rail
-                    Rectangle().fill(.black.opacity(0.35)).frame(width: 1).ignoresSafeArea()
+                    Rectangle().fill(Color.line).frame(width: 1).ignoresSafeArea()
                     pane.frame(maxWidth: .infinity, maxHeight: .infinity)
                         .safeAreaInset(edge: .bottom, spacing: 0) { problems }
                         .background(Color.ground.ignoresSafeArea())
                 }
                 .overlay {
                     if dropping {
-                        RoundedRectangle(cornerRadius: 10).stroke(Color.teal, style: StrokeStyle(lineWidth: 2, dash: [8]))
+                        RoundedRectangle(cornerRadius: 10).stroke(Color.accent, style: StrokeStyle(lineWidth: 2, dash: [8]))
                             .padding(10).allowsHitTesting(false)
                     }
                 }
@@ -56,8 +57,7 @@ struct MainView: View {
         .frame(minWidth: 640, minHeight: 620)
         .background(Color.ground)
         .foregroundStyle(Color.ink)
-        .tint(.teal)
-        .preferredColorScheme(.dark)
+        .tint(Color.accent)
         .onAppear { model.loadContacts() }
         .onChange(of: model.section) { person = nil }
     }
@@ -124,13 +124,13 @@ struct MainView: View {
     private func action(_ title: String, _ symbol: String, here: Bool = false, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             HStack(spacing: 8) {
-                Image(systemName: symbol).frame(width: 18).foregroundStyle(Color.teal)
+                Image(systemName: symbol).frame(width: 18).foregroundStyle(Color.accent)
                 Text(title)
             }
             .font(.system(size: 13))
             .frame(maxWidth: .infinity, alignment: .leading)
             .padding(.horizontal, 8).padding(.vertical, 6)
-            .background(here ? Color.white.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
+            .background(here ? Color.ink.opacity(0.1) : .clear, in: RoundedRectangle(cornerRadius: 6))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -147,6 +147,7 @@ struct MainView: View {
             case .contacts: ContactsView(model: model) { person = $0 }
             case .messages: MessagesView(model: model)
             case .files: FilesView(model: model)
+            case .apps: AppsView(model: model)
             case .settings: SettingsView(model: model)
             }
         }
@@ -170,7 +171,7 @@ struct MainView: View {
             Text("Open Airoid on your phone and scan this code.\nBoth need to be on the same Wi-Fi.")
                 .foregroundStyle(Color.muted).multilineTextAlignment(.center)
             Button("Phone can’t connect? Allow Local Network") { openLocalNetworkSettings() }
-                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.teal)
+                .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
             if let error = model.state.error { Text(error).foregroundStyle(Color.danger) }
         }
         .padding(40)
@@ -196,6 +197,15 @@ struct SettingsView: View {
     var body: some View {
         Page("Settings") {
             VStack(spacing: 0) {
+                row("Appearance") {
+                    Picker("Appearance", selection: Bindable(Look.shared).mode) {
+                        Text("System").tag("system")
+                        Text("Light").tag("light")
+                        Text("Dark").tag("dark")
+                    }
+                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                }
+                row("Accent colour") { accents }
                 row("Ringtone") {
                     Menu(ringtone.isEmpty ? "None" : Ringtone.name(ringtone)) {
                         Picker("Ringtone", selection: $ringtone) {
@@ -230,6 +240,29 @@ struct SettingsView: View {
             Spacer()
         }
         .onDisappear { preview?.stop() }
+    }
+
+    private var accents: some View {
+        HStack(spacing: 8) {
+            ForEach(Look.presets, id: \.color) { preset in
+                let chosen = Look.shared.accent == preset.color
+                Button { Look.shared.accent = preset.color } label: {
+                    Circle().fill(Color(hex: UInt32(preset.color))).frame(width: 20, height: 20)
+                        .overlay(Circle().strokeBorder(Color.ink, lineWidth: chosen ? 2 : 0))
+                }
+                .buttonStyle(PressStyle())
+                .accessibilityLabel(preset.name).help(preset.name)
+                .accessibilityAddTraits(chosen ? .isSelected : [])
+            }
+            ColorPicker("Your own colour", selection: Binding {
+                Color(hex: UInt32(Look.shared.accent))
+            } set: { color in
+                guard let rgb = NSColor(color).usingColorSpace(.sRGB) else { return }
+                Look.shared.accent = [rgb.redComponent, rgb.greenComponent, rgb.blueComponent]
+                    .reduce(0) { $0 << 8 | Int(($1 * 255).rounded()) }
+            }, supportsOpacity: false)
+            .labelsHidden()
+        }
     }
 
     private func row(_ title: String, @ViewBuilder control: () -> some View) -> some View {

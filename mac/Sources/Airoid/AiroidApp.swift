@@ -20,6 +20,7 @@ final class Model {
     var muted = false { didSet { audio?.setMuted(muted) } }
 
     init() {
+        Look.shared.apply()
         AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
         UNUserNotificationCenter.current().delegate = banners
         Banners.register()
@@ -63,6 +64,8 @@ final class Model {
         server?.mirrorScreen(true)
     }
     func mirrorAdvanced() { mirroring.open(model: state.phoneName, title: state.title) }
+    func open(_ app: Server.PhoneApp) { mirroring.open(model: state.phoneName, title: app.name, app: app.id) }
+    func loadApps() { server?.requestApps() }
 
     func copyToPhone() {
         let text = NSPasteboard.general.string(forType: .string) ?? ""

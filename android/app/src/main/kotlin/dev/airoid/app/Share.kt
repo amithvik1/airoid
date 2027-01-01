@@ -8,6 +8,7 @@ object Share {
     const val CONTACTS = "contacts"
     const val TEXTS = "texts"
     const val NOTICES = "notices"
+    const val APPS = "apps"
 
     fun prefs(context: Context) = context.getSharedPreferences("share", Context.MODE_PRIVATE)
     fun on(context: Context, what: String) = prefs(context).getBoolean(what, true)

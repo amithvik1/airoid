@@ -119,6 +119,7 @@ class CallService : Service() {
                 "dial" -> dial(telecom, message.optString("number"))
                 "contacts" -> sendContacts()
                 "sms" -> texts.send()
+                "apps" -> sendApps()
                 "file", "chunk", "file-end", "file-done", "file-failed" -> Files.receive(this, message)
                 "disconnected" -> {
                     Files.disconnected(this)
@@ -176,6 +177,18 @@ class CallService : Service() {
                     if (index == 0) message.put("first", "1")
                     link.send(message)
                 }
+            }
+        }
+    }
+
+    private fun sendApps() = thread {
+        // Switched off: an empty list, so the Mac drops what it had.
+        val parts = if (Share.on(this, Share.APPS)) appParts(this) else listOf("[]")
+        main.post {
+            parts.forEachIndexed { index, part ->
+                val message = JSONObject().put("type", "apps").put("list", part)
+                if (index == 0) message.put("first", "1")
+                link.send(message)
             }
         }
     }

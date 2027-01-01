@@ -1,11 +1,12 @@
-<resources>
-    <!-- Material 3, dark, in the black and teal of docs/design/ui.html. -->
-    <style name="Airoid" parent="Theme.Material3.Dark.NoActionBar">
-        <item name="colorPrimary">@color/teal</item>
-        <item name="colorOnPrimary">@color/on_signal</item>
+<resources xmlns:tools="http://schemas.android.com/tools">
+    <!-- Material 3, light or dark. The accent colours are overridden at run time, see Look.kt. -->
+    <style name="Airoid" parent="Theme.Material3.DayNight.NoActionBar">
+        <item name="colorPrimary">@color/accent</item>
+        <item name="colorOnPrimary">@color/on_accent</item>
         <item name="colorSecondaryContainer">@color/raised</item>
-        <item name="colorOnSecondaryContainer">@color/teal</item>
+        <item name="colorOnSecondaryContainer">@color/accent</item>
         <item name="colorSurface">@color/surface</item>
+        <item name="colorSurfaceContainerHigh">@color/raised</item>
         <item name="colorOnSurface">@color/text</item>
         <item name="colorOnSurfaceVariant">@color/muted</item>
         <item name="colorOutline">@color/line</item>
@@ -13,5 +14,7 @@
         <item name="android:windowBackground">@color/surface</item>
         <item name="android:statusBarColor">@color/surface</item>
         <item name="android:navigationBarColor">@color/surface</item>
+        <item name="android:windowLightStatusBar">@bool/light_bars</item>
+        <item name="android:windowLightNavigationBar" tools:targetApi="27">@bool/light_bars</item>
     </style>
 </resources>

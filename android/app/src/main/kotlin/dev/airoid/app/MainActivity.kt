@@ -45,6 +45,7 @@ class MainActivity : Activity() {
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
+        accent = Look.accent(this)
         bar = MaterialToolbar(this).apply {
             setTitle(R.string.app_name)
             setNavigationContentDescription(R.string.menu)
@@ -138,7 +139,7 @@ class MainActivity : Activity() {
         // Everything else is in the side menu; only the first pairing needs a button of its own.
         button.visibility = if (unpaired) View.VISIBLE else View.GONE
         if (unpaired) bar.navigationIcon = null else bar.setNavigationIcon(R.drawable.ic_menu)
-        bar.navigationIcon?.setTint(getColor(R.color.teal))
+        bar.navigationIcon?.setTint(getColor(R.color.accent))
         drawer.setDrawerLockMode(if (unpaired) DrawerLayout.LOCK_MODE_LOCKED_CLOSED else DrawerLayout.LOCK_MODE_UNLOCKED)
         fillMenu(state, connected)
     }
@@ -161,7 +162,7 @@ class MainActivity : Activity() {
                 text = if (connected) link.macName else getString(R.string.app_name)
                 setPadding(0, dp(12), 0, dp(2))
             })
-            addView(text(14f, R.color.teal).apply { setText(state) })
+            addView(text(14f, R.color.accent).apply { setText(state) })
             if (connected) macBattery()?.let { battery -> addView(text(14f, R.color.muted).apply { text = battery }) }
         })
         if (connected) group(R.string.group_send,
@@ -190,11 +191,15 @@ class MainActivity : Activity() {
             toggle(R.drawable.ic_notices, R.string.notices, if (notices) R.string.notices_on else R.string.notices_off, notices, Share.NOTICES) {
                 if (!listening) startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             },
+            toggle(R.drawable.ic_tile, R.string.apps, R.string.apps_detail, Share.on(context, Share.APPS), Share.APPS, "apps") {},
             if (notices) Entry(R.drawable.ic_tile, R.string.choose_apps, R.string.choose_apps_detail) {
                 startActivity(Intent(this@MainActivity, NotificationAppsActivity::class.java))
             } else null,
         ).toTypedArray())
         group(R.string.group_setup, *listOfNotNull(
+            Entry(R.drawable.ic_theme, R.string.theme, R.string.theme_detail) {
+                startActivity(Intent(this@MainActivity, ThemeActivity::class.java))
+            },
             if (connected) null else Entry(R.drawable.ic_search, R.string.search_again, R.string.looking_detail) { link.search() },
             if (Build.VERSION.SDK_INT >= 33) Entry(R.drawable.ic_tile, R.string.add_tile, R.string.add_tile_detail) { addTile() } else null,
             Entry(R.drawable.ic_scan, if (connected) R.string.pair_other else R.string.scan_new, R.string.pair_detail_short) { scan() },
@@ -307,6 +312,13 @@ class MainActivity : Activity() {
 
     private fun openAppSettings() =
         startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+
+    private var accent = 0
+
+    override fun onRestart() {
+        super.onRestart()
+        if (Look.accent(this) != accent) recreate() // changed on the Theme screen
+    }
 
     override fun onStart() {
         super.onStart()

@@ -101,7 +101,7 @@ struct KeypadView: View {
                         }
                     }
                 Button(match.map { "\($0.name), \($0.number)" } ?? " ") { number = match?.number ?? number }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.teal)
+                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
                     .lineLimit(1).disabled(match == nil)
             }
             .frame(width: 268)

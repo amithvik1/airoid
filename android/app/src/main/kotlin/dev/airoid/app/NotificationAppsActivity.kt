@@ -1,7 +1,6 @@
 package dev.airoid.app
 
 import android.app.Activity
-import android.content.Intent
 import android.content.pm.ResolveInfo
 import android.os.Bundle
 import android.view.Gravity
@@ -52,7 +51,7 @@ class NotificationAppsActivity : Activity() {
             addView(MaterialToolbar(context).apply {
                 setTitle(R.string.choose_apps)
                 setNavigationIcon(com.google.android.material.R.drawable.abc_ic_ab_back_material)
-                navigationIcon?.setTint(getColor(R.color.teal))
+                navigationIcon?.setTint(getColor(R.color.accent))
                 setNavigationOnClickListener { finish() }
             })
             addView(ways, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
@@ -64,9 +63,7 @@ class NotificationAppsActivity : Activity() {
             })
         })
         thread {
-            val found = packageManager.queryIntentActivities(Intent(Intent.ACTION_MAIN).addCategory(Intent.CATEGORY_LAUNCHER), 0)
-                .filter { it.activityInfo.packageName != packageName }
-                .distinctBy { it.activityInfo.packageName }
+            val found = launchable(this)
                 .map { App(it.activityInfo.packageName, it.loadLabel(packageManager).toString(), it) }
                 .sortedBy { it.name.lowercase() }
             runOnUiThread {

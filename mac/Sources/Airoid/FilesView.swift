@@ -26,7 +26,7 @@ struct FilesView: View {
     private func row(_ transfer: Server.Transfer) -> some View {
         HStack(spacing: 12) {
             Image(systemName: transfer.incoming ? "arrow.down" : "arrow.up").font(.system(size: 13, weight: .semibold))
-                .foregroundStyle(transfer.state == .failed ? Color.danger : Color.teal)
+                .foregroundStyle(transfer.state == .failed ? Color.danger : Color.accent)
                 .frame(width: 30, height: 30).background(Color.raised, in: Circle())
                 .accessibilityLabel(transfer.incoming ? "Received" : "Sent")
             VStack(alignment: .leading, spacing: 4) {
@@ -35,7 +35,7 @@ struct FilesView: View {
                     let part = min(Double(transfer.done) / Double(max(transfer.size, 1)), 1)
                     Capsule().fill(Color.raised).frame(height: 4)
                         .overlay(alignment: .leading) {
-                            GeometryReader { bar in Capsule().fill(Color.teal).frame(width: bar.size.width * part) }
+                            GeometryReader { bar in Capsule().fill(Color.accent).frame(width: bar.size.width * part) }
                         }
                         .accessibilityElement().accessibilityValue(part.formatted(.percent.precision(.fractionLength(0))))
                 }

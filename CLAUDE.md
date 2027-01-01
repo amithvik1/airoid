@@ -124,6 +124,14 @@ MediaProjection H.264 in binary WebSocket messages -> `ScreenMirror.swift`); And
 **Advanced** is scrcpy (`brew install scrcpy`), launched by `Mirror.swift` over adb with `--no-audio` so it cannot take
 call sound, and with `ADB` set so it does not restart the adb server under a call.
 
+**Apps** (Mac sidebar): the phone sends its launcher apps with icons (`Apps.kt`, `{"type":"apps"}`); a click opens that app in its
+own window with `scrcpy --new-display --start-app`, so it needs debugging. Worked by hand on the realme. The Wi-Fi mirror
+follows the phone's rotation (`MirrorService.onConfigurationChanged` resizes the one virtual display).
+
+**Themes:** both apps have System/Light/Dark and a soft accent (six pastels or the owner's own; default mint, not the old neon).
+The accent is nudged until readable (`Tint.swift` / `Look.kt`, same sums). Phone: `Look.kt` overrides the colour resources per
+activity with Material's `ColorResourcesOverride`, which also adds white placeholder theme colours, so the app theme is re-applied after it.
+
 **Mac battery** is sent to the phone (`Power.swift`, `{"type":"mac"}`) when it connects and changes.
 
 The sidebar holds the pages and the actions (mirroring, clipboard, files). The Mac window opens on `HomeView` (phone notifications and latest calls; it must not repeat the sidebar's items); the sidebar's foot shows the phone's own name and charge.
@@ -160,7 +168,7 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 - On the owner's Wi-Fi the phone's broadcasts do not reach the Mac (mDNS and ARP fail) until the
   Mac sends to the phone, so the Mac nudges the phone's last address and listens on port 47653.
 - Phone logs: `adb logcat -s Airoid`
-- UI: Mac is dark graphite with a translucent sidebar, flat surfaces, no gradients, one teal for selection and primary actions,
+- UI: Mac is graphite in the dark, paper in the light, with a translucent sidebar, flat surfaces, no gradients, one accent for selection and primary actions,
   green only to call, no scroll bars (owner rejected both the stock macOS look and black-with-gradients; 2027-01-01).
   The call banner copies macOS's own. Tokens: `Theme.swift`. The phone uses Material 3 (Material Components) with a side menu.
 - Android: `cd android && ./gradlew testDebugUnitTest assembleDebug` (needs `local.properties` with `sdk.dir`)

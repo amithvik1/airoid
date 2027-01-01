@@ -20,6 +20,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var dialProblem: String?
         public var conversations: [Conversation] = []  // the phone's texts, latest first
         public var textsAllowed: Bool?  // nil until the phone has answered
+        public var apps: [PhoneApp] = []  // what the phone can open, by name
         public init() {}
     }
 
@@ -57,6 +58,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var dialProblem: String?
     private var texts: [Sms] = []
     private var textsAllowed: Bool?
+    private var apps: [PhoneApp] = []
     private var dialling: UUID?  // a dial the phone has not confirmed yet
     private let addressFile: URL  // the phone's last IP address
     private var waiting: DispatchSourceTimer?
@@ -67,6 +69,11 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var app: String, title: String, text: String
         public var key: String  // what the phone calls it, to reply or clear
         public var canReply: Bool
+    }
+
+    public struct PhoneApp: Sendable, Identifiable, Decodable {
+        public var id: String, name: String  // the id is Android's package name
+        public var icon: Data?               // PNG
     }
 
     private let onNotification: @Sendable (Note) -> Void
@@ -188,6 +195,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.rows = []
             self.texts = []
             self.textsAllowed = nil
+            self.apps = []
             self.setContacts()
             try? FileManager.default.removeItem(at: self.addressFile)
             self.phone?.cancel()
@@ -295,6 +303,12 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
+    public func requestApps() {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "apps"], on: phone) }
+        }
+    }
+
     public func requestMessages() {
         queue.async {
             if let phone = self.phone { self.send(["type": "sms"], on: phone) }
@@ -327,6 +341,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         if message["type"] == "contacts" { return add(contacts: message) }
         if message["type"] == "mirror-end" { return onVideo(nil) }
         if message["type"] == "sms" { return add(texts: message) }
+        if message["type"] == "apps" { return add(apps: message) }
         if message["type"] == "clipboard" {
             if let text = message["text"], !text.isEmpty { onClipboard(text) }
             return
@@ -397,6 +412,14 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         publish()
     }
 
+    /// Comes in parts too. The name of each goes on a command line, so only package names get through.
+    private func add(apps message: [String: String]) {
+        if message["first"] != nil { apps = [] }
+        let part = (try? JSONDecoder().decode([PhoneApp].self, from: Data((message["list"] ?? "[]").utf8))) ?? []
+        apps += part.filter { $0.id.wholeMatch(of: /[A-Za-z][A-Za-z0-9_.]*/) != nil }.prefix(max(0, 1000 - apps.count))
+        publish()
+    }
+
     private func setContacts() {
         contacts = Self.people(rows)
         names = [:]
@@ -438,6 +461,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.phone?.cancel()
             self.texts = []
             self.textsAllowed = nil
+            self.apps = []
             self.files.disconnected()  // half a file does not carry over to a new connection
             self.phone = connection
             if case .hostPort(let host, _) = connection.currentPath?.remoteEndpoint {
@@ -499,6 +523,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         state.dialProblem = dialProblem
         state.conversations = Self.conversations(texts, name: name(of:))
         state.textsAllowed = textsAllowed
+        state.apps = apps
         onChange(state)
     }
 

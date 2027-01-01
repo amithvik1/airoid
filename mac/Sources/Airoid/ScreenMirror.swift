@@ -26,6 +26,8 @@ final class ScreenMirror: NSObject, NSWindowDelegate {
         window.isReleasedWhenClosed = false
         window.delegate = self
         window.backgroundColor = .black
+        window.appearance = NSAppearance(named: .darkAqua)  // the hint sits on black whatever the Mac uses
+        window.collectionBehavior = [.fullScreenPrimary]
         // The video has a view of its own: AppKit does not draw subviews of a view that hosts a layer.
         let view = NSView(frame: window.contentLayoutRect)
         let video = NSView(frame: view.bounds)
@@ -80,8 +82,12 @@ final class ScreenMirror: NSObject, NSWindowDelegate {
             format = new
             let size = CMVideoFormatDescriptionGetDimensions(new)
             window.contentAspectRatio = NSSize(width: Int(size.width), height: Int(size.height))
-            let height = window.contentLayoutRect.height
-            window.setContentSize(NSSize(width: height * CGFloat(size.width) / CGFloat(size.height), height: height))
+            if !window.styleMask.contains(.fullScreen) {
+                // Keeps the longer side, so turning the phone does not blow the window past the screen.
+                let shown = window.contentLayoutRect.size
+                let scale = max(shown.width, shown.height) / CGFloat(max(size.width, size.height))
+                window.setContentSize(NSSize(width: CGFloat(size.width) * scale, height: CGFloat(size.height) * scale))
+            }
         }
         guard let format, !picture.isEmpty, let sample = Self.sample(picture, format) else { return }
         hint.isHidden = true

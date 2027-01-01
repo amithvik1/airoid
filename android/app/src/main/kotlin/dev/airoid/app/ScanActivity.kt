@@ -7,11 +7,9 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.graphics.Canvas
 import android.graphics.Color
-import android.graphics.LinearGradient
 import android.graphics.Paint
 import android.graphics.Path
 import android.graphics.RectF
-import android.graphics.Shader
 import android.os.Bundle
 import android.view.Gravity
 import android.view.View
@@ -98,9 +96,7 @@ class ScanActivity : Activity() {
             paint.style = Paint.Style.STROKE
             paint.strokeWidth = 4 * dp
             paint.strokeCap = Paint.Cap.ROUND
-            paint.color = Color.WHITE
-            paint.shader = LinearGradient(box.left, box.top, box.right, box.bottom,
-                context.getColor(R.color.teal), context.getColor(R.color.blue), Shader.TileMode.CLAMP)
+            paint.color = Look.accent(context) or 0xFF000000.toInt() // the picked shade: this is over the camera, always dark
             val arm = 36 * dp
             // One rounded corner, turned four times.
             for ((x, y, turn) in listOf(Triple(box.left, box.top, 0f), Triple(box.right, box.top, 90f),

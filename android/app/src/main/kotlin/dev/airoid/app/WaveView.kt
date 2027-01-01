@@ -2,9 +2,7 @@ package dev.airoid.app
 
 import android.content.Context
 import android.graphics.Canvas
-import android.graphics.LinearGradient
 import android.graphics.Paint
-import android.graphics.Shader
 import android.view.View
 
 /** The waveform of the design: flat while there is no Mac, raised while connected. */
@@ -15,9 +13,7 @@ class WaveView(context: Context) : View(context) {
     var on = false
         set(value) {
             field = value
-            paint.shader = if (value) LinearGradient(0f, 0f, 45 * dp, 44 * dp,
-                context.getColor(R.color.teal), context.getColor(R.color.blue), Shader.TileMode.CLAMP) else null
-            paint.color = context.getColor(R.color.line)
+            paint.color = context.getColor(if (value) R.color.accent else R.color.line)
             invalidate()
         }
 

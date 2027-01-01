@@ -123,7 +123,7 @@ private struct PersonRow<Detail: View>: View {
                 .opacity(hover ? 1 : 0.001)
         }
         .padding(.horizontal, 8).padding(.vertical, 6)
-        .background(hover ? Color.white.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 7))
+        .background(hover ? Color.ink.opacity(0.06) : .clear, in: RoundedRectangle(cornerRadius: 7))
         .onHover { hover = $0 }
         .contextMenu {
             if !number.isEmpty {
