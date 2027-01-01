@@ -39,6 +39,7 @@ struct MenuPanel: View {
         .padding(8)
         .frame(width: 272)
         .foregroundStyle(Color.ink)
+        .background(RoundedWindow())
         .task(id: model.state.connected) { if model.state.connected { model.loadApps() } }
     }
 
@@ -161,6 +162,26 @@ struct MenuPanel: View {
         openWindow(id: "main")
         NSApplication.shared.activate()
     }
+}
+
+/// macOS draws the panel's window with tight corners and offers no setting for them.
+private struct RoundedWindow: NSViewRepresentable {
+    final class Corners: NSView {
+        override func viewDidMoveToWindow() {
+            super.viewDidMoveToWindow()
+            guard let window, let frame = window.contentView?.superview else { return }
+            window.isOpaque = false
+            window.backgroundColor = .clear
+            frame.wantsLayer = true
+            frame.layer?.cornerRadius = 22
+            frame.layer?.cornerCurve = .continuous
+            frame.layer?.masksToBounds = true
+            window.invalidateShadow()
+        }
+    }
+
+    func makeNSView(context: Context) -> Corners { Corners() }
+    func updateNSView(_ nsView: Corners, context: Context) {}
 }
 
 private extension View {
