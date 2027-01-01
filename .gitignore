@@ -4,3 +4,4 @@ graphify-out/
 build/
 .gradle/
 local.properties
+AUDIT_CLAUDE.md
