@@ -14,7 +14,7 @@ An open-source (GPL-3.0) alternative to LinkMyMac. Everything goes directly betw
 - Incoming call banner with the caller's name and number: answer, decline, hang up
 - Dial from the Mac by number or contact search
 - Talk and listen on the Mac over Wi-Fi, with echo cancellation
-- Mute, hold, and moving the sound back to the phone
+- Mute, hold, keypad tones, and moving the sound back to the phone
 - Microphone picker, and a choice of ringtone (or none)
 - Contacts, and recent calls recorded by the Mac
 

@@ -80,6 +80,8 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
 private struct CallView: View {
     let model: Model
     @Bindable var slid: Slid
+    @State private var keypad = false
+    @State private var typed = ""
     @State private var pulled: CGFloat = 0  // how far the banner is being dragged
     var resized: () -> Void = {}
 
@@ -102,9 +104,15 @@ private struct CallView: View {
 
     private var whole: some View {
         let call = model.state.call
-        return banner(call)
+        return VStack(spacing: 12) {
+            banner(call)
+            if keypad, call?.answered != nil {
+                Text(typed.isEmpty ? " " : typed).font(.system(.title3, design: .rounded)).lineLimit(1).truncationMode(.head)
+                KeyGrid(size: 48, system: true) { typed += $0; model.tone($0) }
+            }
+        }
         .padding(14)
-        .frame(width: call?.answered == nil ? 344 : 420)  // an answered call has two more buttons
+        .frame(width: call?.answered == nil ? 344 : 470)  // an answered call has three more buttons
         .modifier(BannerBackground())
         .padding(12)  // room for the shadow
         .offset(x: pulled)
@@ -115,6 +123,7 @@ private struct CallView: View {
                 pulled = 0
             })
         .onChange(of: call?.answered != nil) { resized() }
+        .onChange(of: keypad) { resized() }
     }
 
     private func banner(_ call: Server.Call?) -> some View {
@@ -142,6 +151,8 @@ private struct CallView: View {
                       model.held ? "Resume" : "Hold") { model.held.toggle() }
                 round(model.onPhone ? "laptopcomputer" : "iphone", model.onPhone ? Color.accentColor : Color.gray,
                       model.onPhone ? "Sound to Mac" : "Sound to phone") { model.onPhone.toggle() }
+                round("circle.grid.3x3.fill", keypad ? Color.accentColor : Color.gray,
+                      keypad ? "Hide keypad" : "Keypad") { keypad.toggle() }
             }
             let ringing = call?.answered == nil && call?.outgoing != true
             round("phone.down.fill", Color.red, ringing ? "Decline" : "Hang up") { model.end() }

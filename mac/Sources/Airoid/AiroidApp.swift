@@ -321,6 +321,7 @@ final class Model {
         NSApplication.shared.activate()
         if panel.runModal() == .OK { send(panel.urls) }
     }
+    func tone(_ digit: String) { server?.tone(digit) }
     var canCall: Bool { state.connected && state.call == nil }
     /// Sound is on the Mac exactly while a call answered here is running.
     private func followCall() {
