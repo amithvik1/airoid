@@ -1,5 +1,7 @@
 # Airoid
 
+**[Website and downloads: amithvik1.github.io/airoid](https://amithvik1.github.io/airoid/)**
+
 Use your Android phone from your Mac: calls, texts, notifications, files, clipboard and screen.
 An open-source (GPL-3.0) alternative to LinkMyMac. Everything goes directly between your two devices. There is no account and no server.
 
@@ -75,8 +77,8 @@ brew install android-platform-tools scrcpy
 
 ## Install
 
-Download both apps from the [latest release](https://github.com/amithvik1/airoid/releases/latest), or see the
-[website](https://amithvik1.github.io/airoid/). The Mac build is for Apple silicon and is not notarised: after opening it once,
+Download both apps from the [website](https://amithvik1.github.io/airoid/) or the
+[latest release](https://github.com/amithvik1/airoid/releases/latest). The Mac build is for Apple silicon and is not notarised: after opening it once,
 choose **Open Anyway** in System Settings > Privacy & Security.
 
 ### Build from source
@@ -151,12 +153,14 @@ cd android && ./gradlew testDebugUnitTest assembleDebug
 - `android/` Kotlin app
 - `spike/` experiments, including the phone helper that carries call sound (the Mac build uses it)
 
-## Credits
-
-- [AndroMac](https://github.com/anilmetin0/AndroMac) (GPL-3.0), the reference for carrying call audio over adb
-- [SpeexDSP](https://www.speex.org) for echo cancellation (BSD licence, in `mac/Sources/CSpeex`)
-- [scrcpy](https://github.com/Genymobile/scrcpy) for screen control
-
 ## Licence
 
 GPL-3.0.
+
+## Credits
+
+Airoid owes its way of carrying call audio over adb to [AndroMac](https://github.com/anilmetin0/AndroMac) by
+[anilmetin0](https://github.com/anilmetin0) (GPL-3.0). Thank you.
+
+Also used: [SpeexDSP](https://www.speex.org) for echo cancellation (BSD licence, in `mac/Sources/CSpeex`) and
+[scrcpy](https://github.com/Genymobile/scrcpy) for screen control.
