@@ -1,6 +1,10 @@
 package dev.airoid.app
 
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
+import android.os.BatteryManager
+import android.provider.Settings
 import android.net.nsd.NsdManager
 import android.net.nsd.NsdServiceInfo
 import android.os.Build
@@ -31,7 +35,7 @@ import javax.net.ssl.X509TrustManager
  * Finds the paired Mac on the Wi-Fi and keeps one connection to it, for as long as the
  * screen or the service holds it. Everything here runs on the main thread; other threads post to it.
  */
-class MacLink private constructor(context: Context) {
+class MacLink private constructor(private val context: Context) {
     companion object {
         private const val FIRST_WAIT = 10_000L
         // shortcut: a returning Mac can take this long to be found; watch for Wi-Fi changes if that grates.
@@ -198,6 +202,7 @@ class MacLink private constructor(context: Context) {
                     prefs.edit().remove("token").putString("name", reply.optString("name").take(60))
                         .putString("host", host.hostAddress).putInt("port", port).apply()
                     call?.let { webSocket.send(it) }
+                    webSocket.send(phoneStatus(context).toString())
                     wait = FIRST_WAIT
                     show(R.string.connected)
                 }
@@ -237,4 +242,16 @@ class MacLink private constructor(context: Context) {
         }
         return KeyManagerFactory.getInstance(KeyManagerFactory.getDefaultAlgorithm()).apply { init(store, null) }
     }
+}
+
+/** The name the owner knows this phone by, and its charge. */
+fun phoneStatus(context: Context): JSONObject {
+    val battery = context.registerReceiver(null, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+    val level = battery?.getIntExtra(BatteryManager.EXTRA_LEVEL, -1) ?: -1
+    val scale = battery?.getIntExtra(BatteryManager.EXTRA_SCALE, -1) ?: -1
+    val status = JSONObject().put("type", "phone")
+        .put("label", Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
+        .put("charging", if ((battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0) "1" else "0")
+    if (level >= 0 && scale > 0) status.put("battery", (level * 100 / scale).toString())
+    return status
 }

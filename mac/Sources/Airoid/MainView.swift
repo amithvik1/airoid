@@ -5,10 +5,11 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Section: String, CaseIterable {
-    case keypad = "Keypad", recents = "Recents", contacts = "Contacts", files = "Files", settings = "Settings"
+    case home = "Home", keypad = "Keypad", recents = "Recents", contacts = "Contacts", files = "Files", settings = "Settings"
 
     var symbol: String {
         switch self {
+        case .home: "square.grid.2x2"
         case .keypad: "circle.grid.3x3.fill"
         case .recents: "clock"
         case .contacts: "person.2"
@@ -62,26 +63,43 @@ struct MainView: View {
 
     private var rail: some View {
         VStack(alignment: .leading, spacing: 2) {
-            HStack(spacing: 10) {
-                Wave(on: model.state.connected, height: 22)
-                VStack(alignment: .leading, spacing: 1) {
-                    Text(model.state.connected ? model.state.phoneName : "No phone").font(.system(size: 13, weight: .semibold))
-                        .lineLimit(1)
-                    Text(model.state.connected ? "Connected" : "Looking for it").font(.system(size: 11)).foregroundStyle(Color.muted)
-                }
-            }
-            .padding(.horizontal, 8)
-            if !model.state.connected {
-                Button("Search again") { model.search() }.buttonStyle(PillStyle()).padding(.horizontal, 8).padding(.top, 8)
-            }
-            Spacer().frame(height: 18)
             ForEach(Section.allCases.dropLast(), id: \.self) { item($0) }
             Spacer()
             item(.settings)
+            Rectangle().fill(Color.line).frame(height: 1).padding(.vertical, 8)
+            device
         }
-        .padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 10)
+        .padding(.horizontal, 10).padding(.top, 16).padding(.bottom, 12)
         .frame(width: 190, alignment: .leading)
         .background(SidebarMaterial().ignoresSafeArea())
+    }
+
+    /// Which phone, whether it is there, and how much charge it has.
+    private var device: some View {
+        VStack(alignment: .leading, spacing: 8) {
+            HStack(spacing: 10) {
+                Wave(on: model.state.connected, height: 22)
+                VStack(alignment: .leading, spacing: 2) {
+                    Text(model.state.connected ? model.state.title : "No phone").font(.system(size: 13, weight: .semibold))
+                        .lineLimit(2).foregroundStyle(Color.ink)
+                    if !model.state.connected {
+                        Text("Looking for it")
+                    } else if let battery = model.state.battery {
+                        let level = [0, 25, 50, 75, 100].min { abs($0 - battery) < abs($1 - battery) }!
+                        Label("\(battery)%\(model.state.charging ? ", charging" : "")",
+                              systemImage: model.state.charging ? "battery.100percent.bolt" : "battery.\(level)percent")
+                            .foregroundStyle(battery <= 15 && !model.state.charging ? Color.danger : Color.muted)
+                    } else {
+                        Text("Connected")
+                    }
+                }
+                .font(.system(size: 11)).foregroundStyle(Color.muted)
+            }
+            if !model.state.connected {
+                Button("Search again") { model.search() }.buttonStyle(PillStyle())
+            }
+        }
+        .padding(.horizontal, 8)
     }
 
     private func item(_ section: Section) -> some View {
@@ -106,6 +124,7 @@ struct MainView: View {
             PersonView(model: model, person: person) { self.person = nil }
         } else {
             switch model.section {
+            case .home: HomeView(model: model)
             case .keypad: KeypadView(model: model, number: $number)
             case .recents: RecentsView(model: model) { person = $0 }
             case .contacts: ContactsView(model: model) { person = $0 }

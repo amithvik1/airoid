@@ -6,6 +6,11 @@ import android.app.NotificationChannel
 import android.app.NotificationManager
 import android.app.Service
 import android.content.Context
+import android.widget.Toast
+import android.content.IntentFilter
+import android.content.ClipboardManager
+import android.content.ClipData
+import android.content.BroadcastReceiver
 import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
@@ -43,6 +48,7 @@ class CallService : Service() {
     override fun onCreate() {
         super.onCreate()
         link.onCommand = ::command
+        registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -83,6 +89,7 @@ class CallService : Service() {
 
     override fun onDestroy() {
         link.onCommand = {}
+        unregisterReceiver(battery)
         Files.disconnected(this)
         link.release(this)
         super.onDestroy()
@@ -95,6 +102,9 @@ class CallService : Service() {
         try {
             when (type) {
                 "answer" -> telecom.acceptRingingCall()
+                "clipboard" -> copy(message.optString("text"))
+                "notification-reply" -> NotificationMirror.reply(this, message.optString("key"), message.optString("text"))
+                "notification-clear" -> NotificationMirror.clear(message.optString("key"))
                 "end" -> telecom.endCall()
                 "dial" -> dial(telecom, message.optString("number"))
                 "contacts" -> sendContacts()
@@ -106,6 +116,25 @@ class CallService : Service() {
         } catch (e: SecurityException) {
             Log.i("Airoid", "not allowed to $type: $e")
             if (type == "dial") dialFailed()
+        }
+    }
+
+    // Any app may write the clipboard from the background; only reading it is restricted.
+    private fun copy(text: String) {
+        if (text.isEmpty()) return
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
+        Toast.makeText(this, R.string.clip_received, Toast.LENGTH_SHORT).show()
+    }
+
+    // Android repeats this for every small change; the Mac only needs new figures.
+    private val battery = object : BroadcastReceiver() {
+        private var last = ""
+        override fun onReceive(context: Context, intent: Intent) {
+            val status = phoneStatus(context)
+            if (status.toString() != last) {
+                last = status.toString()
+                link.send(status)
+            }
         }
     }
 

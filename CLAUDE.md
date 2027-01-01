@@ -106,12 +106,15 @@ mic picker, Mac<->phone audio switch button.
 `Files.kt`. 32 KB pieces; the Mac accepts 128 KB messages because JSON escaping can double a piece.
 Mac saves to Downloads (quarantined), phone to Downloads/Airoid. Folders and resuming are not supported.
 
-**Clipboard** is phone -> Mac only (owner's choice), always on a tap: `Clip.kt` (selection menu, share,
-Quick Settings tile, app menu). Android hides the clipboard from background apps.
+**Clipboard** goes both ways, always on a tap or click. Phone -> Mac: `Clip.kt` (Android hides the clipboard from
+background apps). Mac -> phone: menu bar or the Home block (`copyToPhone`); writing it from the background is allowed.
 
-**Notifications** are phone -> Mac only: `NotificationMirror.kt` (needs Android's "Notification access", which is the
-on/off switch; a sideloaded app may first need "Allow restricted settings" in its App info). Calls, ongoing ones and group
-summaries are left out (`mirrored` in `Dialling.kt`). Nothing is stored; dismissing and replying are not supported.
+**Notifications** are phone -> Mac (`NotificationMirror.kt`; "Notification access" is the on/off switch, and a sideloaded
+app may first need "Allow restricted settings" in App info). From the Mac banner the owner can reply or clear on the phone;
+Mac notifications are not sent to the phone. Calls, ongoing ones and group summaries are left out (`mirrored`).
+
+The Mac window opens on `HomeView` (one block per feature); the sidebar's foot shows the phone's own name and charge.
+`phoneName` stays the model code because adb matching uses it; `State.title` is what to show.
 
 **Audio rule:** voice follows where the call was answered. Answered on Mac: Mac.
 Answered on phone: phone or earbuds.
@@ -120,9 +123,8 @@ Answered on phone: phone or earbuds.
 
 ## Roadmap after calls
 
-1. Clipboard sync (Mac -> phone automatic; phone -> Mac needs a tap, because Android 10+
-   blocks background clipboard reads).
-2. Notification dismiss and reply.
+1. Automatic Mac -> phone clipboard, if the owner asks.
+2. Dismissing on one side clearing the other automatically.
 
 ## Constraints
 

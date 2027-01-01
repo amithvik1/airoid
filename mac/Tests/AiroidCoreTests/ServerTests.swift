@@ -227,8 +227,8 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
 
 @Test(.timeLimit(.minutes(1))) func notificationsFromThePhoneArrive() async throws {
     let box = Box(), shown = OSAllocatedUnfairLock(initialState: [[String]]())
-    let server = try Server(folder: folder(), onNotification: { app, title, text in
-        shown.withLock { $0.append([app, title, text]) }
+    let server = try Server(folder: folder(), onNotification: { note in
+        shown.withLock { $0.append([note.app, note.title, note.text, note.key, note.canReply ? "reply" : ""]) }
     }) { box.state = $0 }
     try server.start(advertise: false)
     defer { server.stop() }
@@ -239,7 +239,21 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
 
     try await socket.send(.string(#"{"type":"notification","app":"Chat","title":"","text":""}"#))  // nothing to show
-    try await socket.send(.string(#"{"type":"notification","app":"Chat","title":"Mira","text":"on my way"}"#))
+    try await socket.send(.string(#"{"type":"notification","app":"Chat","title":"Mira","text":"on my way","key":"0|chat|1","reply":"1"}"#))
     while shown.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(20)) }
-    #expect(shown.withLock { $0 } == [["Chat", "Mira", "on my way"]])
+    #expect(shown.withLock { $0 } == [["Chat", "Mira", "on my way", "0|chat|1", "reply"]])
+
+    server.reply(to: "0|chat|1", text: "ok")
+    server.dismiss("0|chat|1")
+    server.sendClipboard("from the Mac")
+    var got: [String] = []
+    while got.count < 3 {
+        guard case .string(let message) = try await socket.receive() else { continue }
+        if ["notification-reply", "notification-clear", "clipboard"].contains(where: { message.contains("\"\($0)\"") }) { got.append(message) }
+    }
+    #expect(got[0].contains("\"ok\"") && got[1].contains("notification-clear") && got[2].contains("from the Mac"))
+
+    try await socket.send(.string(#"{"type":"phone","label":"realme Narzo","battery":"85","charging":"1"}"#))
+    while box.state.battery == nil { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(box.state.title == "realme Narzo" && box.state.battery == 85 && box.state.charging)
 }

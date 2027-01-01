@@ -93,7 +93,7 @@ private struct CallView: View {
                     } else if let answered = call?.answered {
                         Text(answered, style: .timer).monospacedDigit()
                     } else {
-                        Text(call?.outgoing == true ? "Calling…" : "from \(model.state.phoneName)").lineLimit(1)
+                        Text(call?.outgoing == true ? "Calling…" : "from \(model.state.title)").lineLimit(1)
                     }
                 }
                 .font(.subheadline).foregroundStyle(.secondary)

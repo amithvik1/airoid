@@ -6,7 +6,11 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public struct State: Sendable {
         public var connected = false
         public var pairingCode: String?  // what the QR code holds, while waiting to pair
-        public var phoneName = "Phone"   // as the connected phone calls itself
+        public var phoneName = "Phone"   // the model, as the connected phone calls itself; adb knows it by this
+        public var label = ""            // the name its owner sees
+        public var battery: Int?
+        public var charging = false
+        public var title: String { label.isEmpty ? phoneName : label }
         public var port: UInt16 = 0
         public var error: String?
         public var call: Call?           // what the popup shows
@@ -54,11 +58,20 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var waiting: DispatchSourceTimer?
     private var advertise = true
 
-    private let onNotification: @Sendable (_ app: String, _ title: String, _ text: String) -> Void
+    public struct Note: Sendable {
+        public var app: String, title: String, text: String
+        public var key: String  // what the phone calls it, to reply or clear
+        public var canReply: Bool
+    }
+
+    private let onNotification: @Sendable (Note) -> Void
+    private var label = ""
+    private var battery: Int?
+    private var charging = false
 
     public init(folder: URL, downloads: URL = .downloadsDirectory,
                 onClipboard: @escaping @Sendable (String) -> Void = { _ in },
-                onNotification: @escaping @Sendable (String, String, String) -> Void = { _, _, _ in },
+                onNotification: @escaping @Sendable (Note) -> Void = { _ in },
                 onChange: @escaping @Sendable (State) -> Void) throws {
         self.onClipboard = onClipboard
         self.onNotification = onNotification
@@ -199,6 +212,26 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
+    /// Answers a phone notification, with what was typed on the Mac.
+    public func reply(to key: String, text: String) {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "notification-reply", "key": key, "text": text], on: phone) }
+            else { self.onNotification(Note(app: "Airoid", title: "Reply not sent", text: text, key: "", canReply: false)) }
+        }
+    }
+
+    public func dismiss(_ key: String) {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "notification-clear", "key": key], on: phone) }
+        }
+    }
+
+    public func sendClipboard(_ text: String) {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "clipboard", "text": text], on: phone) }
+        }
+    }
+
     public func clearRecents() {
         queue.async {
             self.recents = []
@@ -261,8 +294,17 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
         if message["type"] == "notification" {
             let title = message["title"] ?? "", text = message["text"] ?? ""
-            if !title.isEmpty || !text.isEmpty { onNotification(message["app"] ?? "", title, text) }
+            if !title.isEmpty || !text.isEmpty {
+                onNotification(Note(app: message["app"] ?? "", title: title, text: text,
+                                    key: message["key"] ?? "", canReply: message["reply"] == "1"))
+            }
             return
+        }
+        if message["type"] == "phone" {
+            label = String((message["label"] ?? "").prefix(60))
+            battery = message["battery"].flatMap(Int.init).map { min(max($0, 0), 100) }
+            charging = message["charging"] == "1"
+            return publish()
         }
         if message["type"] == "chunk" || message["type"]?.hasPrefix("file") == true { return files.handle(message) }
         guard message["type"] == "call" else { return }
@@ -352,6 +394,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
                 try? "\(host)".write(to: self.addressFile, atomically: true, encoding: .utf8)
             }
             self.phoneName = String((message["name"] ?? "Phone").prefix(60))
+            self.label = ""  // until this phone says
+            self.battery = nil
             self.send(["type": "ok", "name": Host.current().localizedName ?? "Mac"], on: connection)
             self.listen(on: connection)
             self.send(["type": "contacts"], on: connection)  // names for numbers, before the first call
@@ -380,6 +424,9 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         var state = State()
         state.connected = phone != nil
         state.phoneName = phoneName
+        state.label = label
+        state.battery = battery
+        state.charging = charging
         state.port = listener?.port?.rawValue ?? 0
         // With the address in the code, pairing does not depend on the phone finding the Mac by name.
         let address = Self.address().map { "&host=\($0)&port=\(state.port)" } ?? ""

@@ -15,6 +15,8 @@
     <string name="send_clipboard">Send clipboard to Mac</string>
     <string name="notices_on">Notifications on Mac: on</string>
     <string name="notices_off">Show notifications on Mac</string>
+    <string name="clip_received">Copied from your Mac</string>
+    <string name="reply_failed">Reply not sent</string>
     <string name="add_tile">Add clipboard button to Quick Settings</string>
     <string name="to_mac">Copy to Mac</string>
     <string name="clip_sent">Copied to your Mac</string>

@@ -11,13 +11,15 @@ final class Model {
     private let popup = CallPopup()
     private var audio: CallAudio?
     private let banners = Banners()
+    var clipboardNote: String?  // what happened to the last "send clipboard"
     var audioProblem: String?
-    var section = Section.keypad
+    var section = Section.home
     var muted = false { didSet { audio?.setMuted(muted) } }
 
     init() {
         AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
         UNUserNotificationCenter.current().delegate = banners
+        Banners.register()
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         do {
             let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid"), onClipboard: { text in
@@ -25,8 +27,8 @@ final class Model {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                 }
-            }, onNotification: { app, title, text in
-                Banners.show(app: app, title: title, text: text)
+            }, onNotification: { note in
+                Banners.show(note)
             }) { [weak self] state in
                 Task { @MainActor in
                     guard let self else { return }
@@ -37,11 +39,28 @@ final class Model {
             }
             try server.start(port: 47653)
             self.server = server
+            banners.act = { key, reply in
+                if let reply { server.reply(to: key, text: reply) } else { server.dismiss(key) }
+            }
         } catch {
             state.error = error.localizedDescription
         }
     }
 
+    func copyToPhone() {
+        let text = NSPasteboard.general.string(forType: .string) ?? ""
+        if !state.connected { clipboardNote = "No phone connected" }
+        else if text.isEmpty { clipboardNote = "No text copied" }
+        else if text.utf16.count > 20_000 { clipboardNote = "Too long. Send it as a file" }
+        else {
+            server?.sendClipboard(text)
+            clipboardNote = "Sent to your phone"
+        }
+        Task {
+            try? await Task.sleep(for: .seconds(3))
+            clipboardNote = nil
+        }
+    }
     func pairNewPhone() { server?.pairNewPhone() }
     func dial(_ number: String, name: String = "") { server?.dial(number, name: name) }
     func loadContacts() { server?.requestContacts() }
@@ -79,13 +98,37 @@ final class Model {
 }
 
 /// The phone's notifications, shown as the Mac's own. macOS settings decide how, or whether at all.
-private final class Banners: NSObject, UNUserNotificationCenterDelegate {
-    static func show(app: String, title: String, text: String) {
+private final class Banners: NSObject, UNUserNotificationCenterDelegate, @unchecked Sendable {
+    var act: @Sendable (_ key: String, _ reply: String?) -> Void = { _, _ in }  // nil reply: clear it
+
+    static func register() {
+        let clear = UNNotificationAction(identifier: "clear", title: "Clear on phone")
+        let reply = UNTextInputNotificationAction(identifier: "reply", title: "Reply", textInputButtonTitle: "Send",
+                                                  textInputPlaceholder: "Message")
+        UNUserNotificationCenter.current().setNotificationCategories([
+            UNNotificationCategory(identifier: "plain", actions: [clear], intentIdentifiers: []),
+            UNNotificationCategory(identifier: "chat", actions: [reply, clear], intentIdentifiers: []),
+        ])
+    }
+
+    static func show(_ note: Server.Note) {
         let content = UNMutableNotificationContent()
-        content.title = title.isEmpty ? app : title
-        content.subtitle = title.isEmpty ? "" : app
-        content.body = text
-        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+        content.title = note.title.isEmpty ? note.app : note.title
+        content.subtitle = note.title.isEmpty ? "" : note.app
+        content.body = note.text
+        if !note.key.isEmpty {
+            content.categoryIdentifier = note.canReply ? "chat" : "plain"
+            content.userInfo = ["key": note.key]
+        }
+        // The phone's key as the identifier, so an update replaces its banner.
+        let id = note.key.isEmpty ? UUID().uuidString : note.key
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
+    }
+
+    func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        guard let key = response.notification.request.content.userInfo["key"] as? String else { return }
+        if let typed = response as? UNTextInputNotificationResponse, !typed.userText.isEmpty { act(key, typed.userText) }
+        else if response.actionIdentifier == "clear" { act(key, nil) }
     }
 
     // Also while Airoid is the app in front.
@@ -99,12 +142,13 @@ struct AiroidApp: App {
 
     var body: some Scene {
         MenuBarExtra("Airoid", systemImage: "waveform") {
-            Text(model.state.connected ? "\(model.state.phoneName), connected" : "Not connected")
+            Text(model.state.connected ? "\(model.state.title), connected" : "Not connected")
             Divider()
             OpenWindowButton(title: "Open Airoid") {}
             OpenWindowButton(title: "Settings…") { model.section = .settings }
             if model.state.connected {
                 Button("Send Files…") { model.chooseFiles() }
+                Button("Send Clipboard to Phone") { model.copyToPhone() }
             }
             if !model.state.connected { Button("Search for Phone") { model.search() } }
             Button("Quit") { NSApplication.shared.terminate(nil) }
