@@ -250,6 +250,15 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     while shown.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(20)) }
     #expect(shown.withLock { $0 } == [["Chat", "Mira", "on my way", "0|chat|1", "reply"]])
 
+    server.ring(true)
+    while !box.state.ringing { try await Task.sleep(for: .milliseconds(20)) }
+    var asked = ""
+    while !asked.contains(#""ring""#) {
+        if case .string(let message) = try await socket.receive() { asked = message }
+    }
+    try await socket.send(.string(#"{"type":"ring","on":"0"}"#))  // stopped on the phone
+    while box.state.ringing { try await Task.sleep(for: .milliseconds(20)) }
+
     server.reply(to: "0|chat|1", text: "ok")
     server.dismiss("0|chat|1")
     server.sendClipboard("from the Mac")

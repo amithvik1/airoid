@@ -236,12 +236,8 @@ struct SettingsView: View {
             ScrollView {
             VStack(spacing: 0) {
                 row("Appearance") {
-                    Picker("Appearance", selection: Bindable(Look.shared).mode) {
-                        Text("System").tag("system")
-                        Text("Light").tag("light")
-                        Text("Dark").tag("dark")
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    Segments(label: "Appearance", options: [("system", "System"), ("light", "Light"), ("dark", "Dark")],
+                             selection: Bindable(Look.shared).mode)
                 }
                 row("Accent colour") { accents }
                 row("Ringtone") {

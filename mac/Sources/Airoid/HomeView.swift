@@ -11,7 +11,7 @@ struct HomeView: View {
         Page("Home") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    if media && model.state.connected { player.padding(.bottom, 12) }
+                    if media && model.state.connected { MediaPlayer(model: model).padding(.bottom, 12) }
                     HStack {
                         heading("Notifications")
                         Spacer()
@@ -32,41 +32,6 @@ struct HomeView: View {
                 .padding(.horizontal, 24).padding(.bottom, 20)
             }
             .scrollIndicators(.never)
-        }
-    }
-
-    /// Asks the phone every two seconds, and only while this is on screen.
-    private var player: some View {
-        let playing = model.state.media
-        return HStack(spacing: 12) {
-            if let art = playing?.art, let image = NSImage(data: art) {
-                Image(nsImage: image).resizable().frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 6))
-            } else {
-                Image(systemName: "music.note").foregroundStyle(Color.muted).frame(width: 44, height: 44)
-                    .background(Color.raised, in: RoundedRectangle(cornerRadius: 6))
-            }
-            VStack(alignment: .leading, spacing: 2) {
-                Text(playing?.title ?? (model.state.mediaDenied ? "Not allowed yet" : "Nothing playing"))
-                    .font(.system(size: 13, weight: .medium)).lineLimit(1)
-                Text(playing?.artist ?? (model.state.mediaDenied ? "Turn on Notifications in Airoid on the phone." : ""))
-                    .font(.system(size: 11)).foregroundStyle(Color.muted).lineLimit(1)
-            }
-            Spacer()
-            Group {
-                CircleButton(symbol: "backward.fill", label: "Previous") { model.media("previous") }
-                CircleButton(symbol: playing?.playing == true ? "pause.fill" : "play.fill",
-                             label: playing?.playing == true ? "Pause" : "Play") { model.media("toggle") }
-                CircleButton(symbol: "forward.fill", label: "Next") { model.media("next") }
-            }
-            .disabled(playing == nil)
-        }
-        .padding(10)
-        .modifier(Panel())
-        .task {
-            while !Task.isCancelled {
-                model.media()
-                try? await Task.sleep(for: .seconds(2))
-            }
         }
     }
 
@@ -141,4 +106,52 @@ private struct NoteRow: View {
         }
         .padding(8)
     }
+}
+
+/// What the phone is playing. Asks it every two seconds, and only while this is on screen.
+struct MediaPlayer: View {
+    let model: Model
+    @State private var probe = NSView()
+
+    var body: some View {
+        let playing = model.state.media
+        return HStack(spacing: 8) {
+            if let art = playing?.art, let image = NSImage(data: art) {
+                Image(nsImage: image).resizable().frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 6))
+            } else {
+                Image(systemName: "music.note").foregroundStyle(Color.muted).frame(width: 44, height: 44)
+                    .background(Color.raised, in: RoundedRectangle(cornerRadius: 6))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(playing?.title ?? (model.state.mediaDenied ? "Not allowed yet" : "Nothing playing"))
+                    .font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(playing?.artist ?? (model.state.mediaDenied ? "Turn on Notifications in Airoid on the phone." : ""))
+                    .font(.system(size: 11)).foregroundStyle(Color.muted).lineLimit(1)
+            }
+            .frame(maxWidth: .infinity, alignment: .leading)
+            Group {
+                CircleButton(symbol: "backward.fill", label: "Previous") { model.media("previous") }
+                CircleButton(symbol: playing?.playing == true ? "pause.fill" : "play.fill",
+                             label: playing?.playing == true ? "Pause" : "Play") { model.media("toggle") }
+                CircleButton(symbol: "forward.fill", label: "Next") { model.media("next") }
+            }
+            .disabled(playing == nil)
+        }
+        .padding(10)
+        .modifier(Panel())
+        .background(Probe(view: probe))
+        .task {
+            while !Task.isCancelled {
+                // The menu bar's panel keeps its views when shut: ask only while it can be seen.
+                if probe.window?.occlusionState.contains(.visible) == true { model.media() }
+                try? await Task.sleep(for: .seconds(2))
+            }
+        }
+    }
+}
+
+private struct Probe: NSViewRepresentable {
+    let view: NSView
+    func makeNSView(context: Context) -> NSView { view }
+    func updateNSView(_ nsView: NSView, context: Context) {}
 }

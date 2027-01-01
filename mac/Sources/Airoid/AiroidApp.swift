@@ -33,6 +33,9 @@ final class Model {
     private var seenCopy = NSPasteboard.general.changeCount
     var onPhone = false { didSet { followCall() } }  // the call's sound was moved back to the phone
     var held = false { didSet { if held != oldValue { server?.hold(held) } } }
+    var recentApps = UserDefaults.standard.stringArray(forKey: "recentApps") ?? [] {  // newest first, for the menu bar
+        didSet { UserDefaults.standard.set(recentApps, forKey: "recentApps") }
+    }
     var feeds: Set<Feed> = []  // what is coming from the phone's camera and microphone
     private let ring = Ring()
     private var hotKey: HotKey?
@@ -188,7 +191,11 @@ final class Model {
             mirroring.open(model: state.phoneName, title: feed.title, app: feed.rawValue, extra: feed.arguments)
         }
     }
-    func open(_ app: Server.PhoneApp) { mirroring.open(model: state.phoneName, title: app.name, app: app.id) }
+    func open(_ app: Server.PhoneApp) {
+        recentApps = Array(([app.id] + recentApps.filter { $0 != app.id }).prefix(5))
+        mirroring.open(model: state.phoneName, title: app.name, app: app.id)
+    }
+    func ringPhone() { server?.ring(!state.ringing) }
     func loadApps() { server?.requestApps() }
 
     /// Whatever is copied: files go over as files, a picture lands on the phone's clipboard, and a
@@ -208,13 +215,28 @@ final class Model {
             if !sensitive, let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
                ["http", "https"].contains(url.scheme) { server?.openOnPhone(url) }
             note("Sent to your phone")
-        } else if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation,
-                  let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+        } else if let png = picture(on: board) {
             let file = FileManager.default.temporaryDirectory.appending(path: "clipboard-\(UUID().uuidString).png")
             guard (try? png.write(to: file)) != nil else { return note("Could not read the picture") }
             server?.send(files: [file], use: "clip")
             note("Sending the picture")
         } else { note("Nothing copied") }
+    }
+
+    /// What was copied in Finder, or a picture such as a screenshot, sent as a file.
+    func pasteFiles() {
+        let board = NSPasteboard.general
+        let files = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        if !files.isEmpty { return send(files) }
+        guard let png = picture(on: board) else { return note("No files or picture copied") }
+        let file = FileManager.default.temporaryDirectory.appending(path: "Pasted \(UUID().uuidString.prefix(8)).png")
+        guard (try? png.write(to: file)) != nil else { return note("Could not read the picture") }
+        send([file])
+    }
+
+    private func picture(on board: NSPasteboard) -> Data? {
+        guard let tiff = NSImage(pasteboard: board)?.tiffRepresentation else { return nil }
+        return NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:])
     }
 
     private func note(_ text: String) {
@@ -411,30 +433,8 @@ struct AiroidApp: App {
     @State private var model = Model()
 
     var body: some Scene {
-        MenuBarExtra("Airoid", systemImage: "waveform") {
-            Text(model.state.connected ? "\(model.state.title), connected" : "Not connected")
-            Divider()
-            OpenWindowButton(title: "Open Airoid") {}
-            OpenWindowButton(title: "Settings…") { model.section = .settings }
-            if model.state.connected {
-                Button("Mirror Screen") { model.mirror() }
-                Button("Advanced Mirroring") { model.mirrorAdvanced() }
-                Button("Send Files…") { model.chooseFiles() }
-                Button("Send Clipboard to Phone") { model.copyToPhone() }
-            }
-            PauseMenu(model: model)
-            if !model.notes.isEmpty {
-                Menu("Notifications") {
-                    ForEach(model.notes.prefix(8)) { note in
-                        Button(String("\(note.title.isEmpty ? note.app : note.title): \(note.text)".prefix(60))) {
-                            model.copy(note.text)
-                        }
-                    }
-                }
-            }
-            if !model.state.connected { Button("Search for Phone") { model.search() } }
-            Button("Quit") { NSApplication.shared.terminate(nil) }
-        }
+        MenuBarExtra("Airoid", systemImage: "waveform") { MenuPanel(model: model) }
+            .menuBarExtraStyle(.window)
         Window("Airoid", id: "main") {
             MainView(model: model)
         }
@@ -469,17 +469,4 @@ private func zipped(_ folder: URL) -> URL? {
     guard (try? ditto.run()) != nil else { return nil }
     ditto.waitUntilExit()
     return ditto.terminationStatus == 0 ? zip : nil
-}
-
-private struct OpenWindowButton: View {
-    let title: String
-    let first: () -> Void
-    @Environment(\.openWindow) private var openWindow
-    var body: some View {
-        Button(title) {
-            first()
-            openWindow(id: "main")
-            NSApplication.shared.activate()
-        }
-    }
 }

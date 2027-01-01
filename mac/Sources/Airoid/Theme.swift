@@ -140,3 +140,31 @@ struct CircleButton: View {
         .buttonStyle(PressStyle()).accessibilityLabel(label).help(label)
     }
 }
+
+/// One choice of a few, side by side. The system's segmented control clashes with the rest.
+struct Segments: View {
+    let label: String
+    let options: [(value: String, title: String)]
+    @Binding var selection: String
+
+    var body: some View {
+        HStack(spacing: 2) {
+            ForEach(options, id: \.value) { option in
+                let on = option.value == selection
+                Button { selection = option.value } label: {
+                    Text(option.title).font(.system(size: 12, weight: .medium))
+                        .foregroundStyle(on ? Color.onAccent : Color.muted)
+                        .padding(.horizontal, 14).padding(.vertical, 5)
+                        .background(on ? Color.accent : .clear, in: Capsule())
+                        .contentShape(Capsule())
+                }
+                .buttonStyle(PressStyle()).accessibilityAddTraits(on ? .isSelected : [])
+            }
+        }
+        .padding(3)
+        .background(Color.surface, in: Capsule())
+        .overlay(Capsule().strokeBorder(Color.line))
+        .fixedSize()
+        .accessibilityElement(children: .contain).accessibilityLabel(label)
+    }
+}
