@@ -16,6 +16,7 @@ import android.content.Intent
 import android.content.pm.PackageManager
 import android.content.pm.ServiceInfo
 import android.net.Uri
+import android.os.PersistableBundle
 import android.os.Handler
 import android.os.IBinder
 import android.os.Looper
@@ -115,7 +116,7 @@ class CallService : Service() {
         try {
             when (type) {
                 "answer" -> telecom.acceptRingingCall()
-                "clipboard" -> copy(message.optString("text"), message.optString("quiet") == "1")
+                "clipboard" -> copy(message.optString("text"), message.optString("quiet") == "1", message.optString("sensitive") == "1")
                 "open" -> offer(message.optString("url"))
                 "photos" -> Browse.photos(this, message.optString("offset").toIntOrNull() ?: 0)
                 "photo-get" -> Browse.sendPhoto(this, message.optString("id"))
@@ -150,9 +151,11 @@ class CallService : Service() {
     }
 
     // Any app may write the clipboard from the background; only reading it is restricted.
-    private fun copy(text: String, quiet: Boolean) {
+    private fun copy(text: String, quiet: Boolean, sensitive: Boolean) {
         if (text.isEmpty()) return
-        getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
+        val clip = ClipData.newPlainText(getString(R.string.app_name), text)
+        if (sensitive) clip.description.extras = PersistableBundle().apply { putBoolean(SENSITIVE, true) }
+        getSystemService(ClipboardManager::class.java).setPrimaryClip(clip)
         if (!quiet) Toast.makeText(this, R.string.clip_received, Toast.LENGTH_SHORT).show()
     }
 

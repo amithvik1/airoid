@@ -4,6 +4,11 @@ import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UserNotifications
 
+private extension NSPasteboard.PasteboardType {
+    /// What password managers put beside a password, so that it is not kept.
+    static let concealed = Self("org.nspasteboard.ConcealedType")
+}
+
 @MainActor @Observable
 final class Model {
     var state = Server.State()
@@ -56,18 +61,31 @@ final class Model {
         Banners.register()
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         do {
-            let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid"), onClipboard: { [weak self] text in
+            let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid"), onClipboard: { [weak self] text, sensitive in
                 Task { @MainActor in
-                    self?.received { $0.setString(text, forType: .string) }
-                    if UserDefaults.standard.bool(forKey: Addon.clipboardHistory.key) { self?.remember(text) }
+                    self?.received {
+                        $0.setString(text, forType: .string)
+                        if sensitive { $0.setData(Data(), forType: .concealed) }
+                    }
+                    if !sensitive && UserDefaults.standard.bool(forKey: Addon.clipboardHistory.key) { self?.remember(text) }
+                    // Any app on the phone can send: nothing changes here without saying so.
+                    self?.announce("Text from your phone is on the clipboard")
                 }
             }, onImage: { [weak self] url in
                 Task { @MainActor in
-                    if let image = NSImage(contentsOf: url) { self?.received { $0.writeObjects([image]) } }
+                    if let image = NSImage(contentsOf: url) {
+                        self?.received { $0.writeObjects([image]) }
+                        self?.announce("Picture from your phone is on the clipboard")
+                    }
                     try? FileManager.default.removeItem(at: url)
                 }
-            }, onLink: { url in
-                Task { @MainActor in NSWorkspace.shared.open(url) }
+            }, onLink: { [weak self] url in
+                // Opened only by a click on the banner: any app on the phone can send a link.
+                Task { @MainActor in
+                    Banners.offer(url)
+                    self?.keep(Server.Note(app: "Airoid", title: "Link from your phone", text: url.absoluteString,
+                                           key: "", canReply: false))
+                }
             }, onNotification: { [weak self] note in
                 Task { @MainActor in
                     guard let self else { return }
@@ -86,6 +104,7 @@ final class Model {
                 Task { @MainActor in
                     guard let self else { return }
                     if self.state.connected && !state.connected { self.mirroring.stopAll() }
+                    self.announceFiles(state.transfers)
                     self.state = state
                     self.followCall()
                     self.popup.update(self)
@@ -106,6 +125,19 @@ final class Model {
         server?.mirrorScreen(true)
     }
     func mirrorAdvanced() { mirroring.open(model: state.phoneName, title: state.title) }
+    private func announce(_ title: String, _ text: String = "") {
+        Banners.show(Server.Note(app: "Airoid", title: title, text: text, key: "", canReply: false))
+    }
+
+    private func announceFiles(_ transfers: [Server.Transfer]) {
+        let before = Set(state.transfers.filter { $0.state == .finished }.map(\.id))
+        for file in transfers where file.incoming && file.state == .finished && !before.contains(file.id) {
+            // A picture for the clipboard is announced as that.
+            guard file.url?.deletingLastPathComponent().path != FileManager.default.temporaryDirectory.path else { continue }
+            announce("Saved to Downloads", file.name)
+        }
+    }
+
     private func followAddons() {
         hotKey?.enable(UserDefaults.standard.bool(forKey: Addon.clipboardHistory.key))
         ring.show(UserDefaults.standard.bool(forKey: Addon.ring.key), self)
@@ -171,8 +203,9 @@ final class Model {
             note("Sending to your phone")
         } else if text.utf16.count > 20_000 { note("Too long. Send it as a file") }
         else if !text.isEmpty {
-            server?.sendClipboard(text)
-            if let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+            let sensitive = board.types?.contains(.concealed) == true
+            server?.sendClipboard(text, sensitive: sensitive)
+            if !sensitive, let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
                ["http", "https"].contains(url.scheme) { server?.openOnPhone(url) }
             note("Sent to your phone")
         } else if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation,
@@ -210,7 +243,7 @@ final class Model {
                 guard board.changeCount != seenCopy else { continue }
                 seenCopy = board.changeCount
                 // Password managers mark what must not be kept or passed on.
-                let hidden = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType"]
+                let hidden = [NSPasteboard.PasteboardType.concealed.rawValue, "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType"]
                 guard history || auto, !(board.types ?? []).contains(where: { hidden.contains($0.rawValue) }),
                       let text = board.string(forType: .string), !text.isEmpty, text.utf16.count <= 20_000 else { continue }
                 if history { remember(text) }
@@ -253,6 +286,7 @@ final class Model {
 
     func pairNewPhone() {
         notes = []
+        clips = []
         mirroring.stopAll()
         server?.pairNewPhone()
     }
@@ -349,7 +383,19 @@ private final class Banners: NSObject, UNUserNotificationCenterDelegate, @unchec
         UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: id, content: content, trigger: nil))
     }
 
+    static func offer(_ url: URL) {
+        let content = UNMutableNotificationContent()
+        content.title = "Open link from your phone?"
+        content.body = url.absoluteString
+        content.userInfo = ["url": url.absoluteString]
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
     func userNotificationCenter(_ center: UNUserNotificationCenter, didReceive response: UNNotificationResponse) async {
+        if let link = response.notification.request.content.userInfo["url"] as? String, let url = URL(string: link) {
+            if response.actionIdentifier == UNNotificationDefaultActionIdentifier { NSWorkspace.shared.open(url) }
+            return
+        }
         guard let key = response.notification.request.content.userInfo["key"] as? String else { return }
         if let typed = response as? UNTextInputNotificationResponse, !typed.userText.isEmpty { act(key, typed.userText) }
         else if response.actionIdentifier == "clear" { act(key, nil) }

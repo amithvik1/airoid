@@ -15,6 +15,13 @@ class DiallingTest {
         assertNull(dialable("tel:123"))
     }
 
+    @Test fun noCodesThatForwardCalls() {
+        for (code in listOf("**21*5550100#", "*21#", "##002#", "*#61#", "**004*+15550100#", "* * 67 * 5 #")) assertNull(code, dialable(code))
+        assertEquals("*611#", dialable("*611#"))
+        assertEquals("*#06#", dialable("*#06#"))
+        assertEquals("2161", dialable("2161"))
+    }
+
     @Test fun contactsComeInParts() {
         val many = (1..450).map { "Name $it" to "$it" }
         assertEquals(3, contactParts(many).size)

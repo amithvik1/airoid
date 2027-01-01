@@ -183,6 +183,10 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     try await socket.send(.string(#"{"type":"call","state":"idle"}"#))
     try await until { $0.recents.first?.number == "555" && $0.recents.first?.kind == .missed }
     #expect(box.state.recents.map(\.number) == ["555", "9876543210", "123"], "failed dials are not listed")
+
+    server.pairNewPhone()
+    try await until { !$0.connected }
+    #expect(box.state.recents.isEmpty, "the next phone's owner must not see these")
 }
 
 /// Bytes of 0xFF are all "/" in base64, which JSON writes as "\/": the longest a piece can get.
@@ -210,7 +214,9 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
 
 @Test(.timeLimit(.minutes(1))) func textFromThePhoneReachesTheClipboard() async throws {
     let box = Box(), copied = OSAllocatedUnfairLock(initialState: [String]())
-    let server = try Server(folder: folder(), onClipboard: { text in copied.withLock { $0.append(text) } }) { box.state = $0 }
+    let server = try Server(folder: folder(), onClipboard: { text, sensitive in
+        copied.withLock { $0.append(sensitive ? "(hidden) \(text)" : text) }
+    }) { box.state = $0 }
     try server.start(advertise: false)
     defer { server.stop() }
     while box.state.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
@@ -221,8 +227,9 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
 
     try await socket.send(.string(#"{"type":"clipboard","text":""}"#))  // nothing: keep the Mac's
     try await socket.send(.string(#"{"type":"clipboard","text":"नमस्ते\nhttps://example.com"}"#))
-    while copied.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(20)) }
-    #expect(copied.withLock { $0 } == ["नमस्ते\nhttps://example.com"])
+    try await socket.send(.string(#"{"type":"clipboard","text":"hunter2","sensitive":"1"}"#))
+    while copied.withLock({ $0.count < 2 }) { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(copied.withLock { $0 } == ["नमस्ते\nhttps://example.com", "(hidden) hunter2"])
 }
 
 @Test(.timeLimit(.minutes(1))) func notificationsFromThePhoneArrive() async throws {
@@ -367,4 +374,28 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     try await again.send(.string(#"{"type":"call","state":"active"}"#))
     try await until { $0.call == nil || $0.call?.answered != nil }
     #expect(box.state.call == nil)
+}
+
+@Test(.timeLimit(.minutes(1))) func strangersCannotPileUpConnections() async throws {
+    let (server, box) = try await start(folder())
+    defer { server.stop() }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let mac = try #require(query.first { $0.name == "fp" }?.value)
+    let token = try #require(query.first { $0.name == "token" }?.value)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: mac)
+
+    // Eight that finish the TLS handshake and then never say hello.
+    let session = URLSession(configuration: .ephemeral, delegate: phone, delegateQueue: nil)
+    var idle: [URLSessionWebSocketTask] = []
+    for _ in 0..<8 {
+        let socket = session.webSocketTask(with: URL(string: "wss://localhost:\(box.state.port)/")!)
+        socket.resume()
+        idle.append(socket)
+    }
+    try await Task.sleep(for: .seconds(1))  // their handshakes
+    #expect(await phone.connects(port: box.state.port, token: token) == false)
+    idle.forEach { $0.cancel(with: .goingAway, reason: nil) }
+    try await Task.sleep(for: .milliseconds(500))
+    #expect(await phone.connects(port: box.state.port, token: token))
 }

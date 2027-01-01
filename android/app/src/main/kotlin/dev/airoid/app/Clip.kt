@@ -44,7 +44,10 @@ class ClipActivity : Activity() {
             CallService.start(this)
             // "Open on Mac" in the share sheet is this screen under another name.
             val link = text.trim().takeIf { intent.component?.className?.endsWith("OpenOnMac") == true && webAddress(it) }
+            // Password managers mark what they copy, and the Mac must not keep that.
+            val sensitive = clip?.description?.extras?.getBoolean(SENSITIVE) == true
             send(applicationContext, if (link == null) JSONObject().put("type", "clipboard").put("text", text)
+                .apply { if (sensitive) put("sensitive", "1") }
                 else JSONObject().put("type", "open").put("url", link), 50)
         }
         finish()
@@ -61,6 +64,9 @@ class ClipActivity : Activity() {
 
     private fun toast(context: Context, text: Int) = Toast.makeText(context, text, Toast.LENGTH_SHORT).show()
 }
+
+/** `ClipDescription.EXTRA_IS_SENSITIVE`, by its value: the constant is newer than Android 12. */
+const val SENSITIVE = "android.content.extra.IS_SENSITIVE"
 
 /** The button in Quick Settings. */
 class ClipTile : TileService() {

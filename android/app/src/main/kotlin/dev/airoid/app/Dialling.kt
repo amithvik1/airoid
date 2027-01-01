@@ -2,9 +2,12 @@ package dev.airoid.app
 
 import android.app.Notification
 
-/** The number without its spacing, or null if it holds anything a dial pad cannot type. */
+// Codes that tell the network to forward calls, which lasts long after the Mac is unpaired.
+private val forwarding = Regex("""[*#]{1,2}(002|004|21|61|62|67)[*#].*""")
+
+/** The number without its spacing, or null if it holds anything a dial pad cannot type, or a forwarding code. */
 fun dialable(number: String): String? = number.filterNot { it in " -().\u00a0" }
-    .takeIf { it.length <= 40 && it.matches(Regex("""\+?[0-9*#]+""")) }
+    .takeIf { it.length <= 40 && it.matches(Regex("""\+?[0-9*#]+""")) && !it.matches(forwarding) }
 
 /** Where and what to text, or null if the Mac asked for something that should not be sent. */
 fun textToSend(number: String, text: String): Pair<String, String>? {

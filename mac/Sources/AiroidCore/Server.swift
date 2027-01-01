@@ -39,7 +39,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private let queue = DispatchQueue(label: "airoid.server")
     private let identity: Identity
     private let onChange: @Sendable (State) -> Void
-    private let onClipboard: @Sendable (String) -> Void  // text the phone's user sent over
+    private let onClipboard: @Sendable (String, Bool) -> Void  // text the phone's user sent over; true: a password
     private let onImage: @Sendable (URL) -> Void         // a picture copied on the phone
     private let onLink: @Sendable (URL) -> Void          // "Open on Mac"
     private var pairing: Pairing
@@ -81,6 +81,9 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var app: String, title: String, text: String
         public var key: String  // what the phone calls it, to reply or clear
         public var canReply: Bool
+        public init(app: String, title: String, text: String, key: String, canReply: Bool) {
+            (self.app, self.title, self.text, self.key, self.canReply) = (app, title, text, key, canReply)
+        }
     }
 
     public struct PhoneApp: Sendable, Identifiable, Decodable {
@@ -98,7 +101,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
 
     public init(folder: URL, downloads: URL = .downloadsDirectory,
                 power: @escaping @Sendable () -> [String: String]? = { macPower() },
-                onClipboard: @escaping @Sendable (String) -> Void = { _ in },
+                onClipboard: @escaping @Sendable (String, Bool) -> Void = { _, _ in },
                 onImage: @escaping @Sendable (URL) -> Void = { _ in },
                 onLink: @escaping @Sendable (URL) -> Void = { _ in },
                 onNotification: @escaping @Sendable (Note) -> Void = { _ in },
@@ -208,6 +211,9 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public func pairNewPhone() {
         queue.async {
             self.pairing.forget()
+            (self.recents, self.current, self.call, self.dialling) = ([], nil, nil, nil)
+            self.answeredHere = false
+            self.saveRecents()
             self.rows = []
             self.texts = []
             self.textsAllowed = nil
@@ -280,12 +286,12 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     }
 
     /// `quiet`: sent by the automatic sync, so the phone does not announce it.
-    public func sendClipboard(_ text: String, quiet: Bool = false) {
-        queue.async {
-            if let phone = self.phone {
-                self.send(quiet ? ["type": "clipboard", "text": text, "quiet": "1"] : ["type": "clipboard", "text": text], on: phone)
-            }
-        }
+    /// `sensitive`: a password, which the phone must not show or keep in its keyboard's history.
+    public func sendClipboard(_ text: String, quiet: Bool = false, sensitive: Bool = false) {
+        var message = ["type": "clipboard", "text": text]
+        if quiet { message["quiet"] = "1" }
+        if sensitive { message["sensitive"] = "1" }
+        ask(message)
     }
 
     /// Offers to open a web address on the phone.
@@ -409,7 +415,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             return
         }
         if message["type"] == "clipboard" {
-            if let text = message["text"], !text.isEmpty { onClipboard(text) }
+            if let text = message["text"], !text.isEmpty { onClipboard(text, message["sensitive"] == "1") }
             return
         }
         if message["type"] == "notification" {
@@ -502,6 +508,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     }
 
     private func accept(_ connection: NWConnection) {
+        // Anyone on the network can connect: without a limit they could use up every file descriptor.
+        guard connections.count < 8 else { return connection.cancel() }
         let id = ObjectIdentifier(connection)
         connections[id] = connection
         connection.stateUpdateHandler = { [weak self, weak connection] state in
