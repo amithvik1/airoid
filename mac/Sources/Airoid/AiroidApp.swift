@@ -11,6 +11,7 @@ final class Model {
     private let popup = CallPopup()
     private var audio: CallAudio?
     private let banners = Banners()
+    var notes: [Server.Note] = []  // the phone's latest notifications, newest first; never saved
     var clipboardNote: String?  // what happened to the last "send clipboard"
     var audioProblem: String?
     var section = Section.home
@@ -27,8 +28,9 @@ final class Model {
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                 }
-            }, onNotification: { note in
+            }, onNotification: { [weak self] note in
                 Banners.show(note)
+                Task { @MainActor in self?.keep(note) }
             }) { [weak self] state in
                 Task { @MainActor in
                     guard let self else { return }
@@ -39,8 +41,8 @@ final class Model {
             }
             try server.start(port: 47653)
             self.server = server
-            banners.act = { key, reply in
-                if let reply { server.reply(to: key, text: reply) } else { server.dismiss(key) }
+            banners.act = { [weak self] key, reply in
+                Task { @MainActor in self?.act(on: key, reply: reply) }
             }
         } catch {
             state.error = error.localizedDescription
@@ -61,7 +63,20 @@ final class Model {
             clipboardNote = nil
         }
     }
-    func pairNewPhone() { server?.pairNewPhone() }
+    private func keep(_ note: Server.Note) {
+        notes = Array(([note] + notes.filter { $0.id != note.id }).prefix(30))
+    }
+
+    /// Replies to a phone notification, or clears it on the phone when there is no reply.
+    func act(on key: String, reply: String?) {
+        if let reply { server?.reply(to: key, text: reply) } else { server?.dismiss(key) }
+        notes.removeAll { $0.key == key }
+    }
+
+    func pairNewPhone() {
+        notes = []
+        server?.pairNewPhone()
+    }
     func dial(_ number: String, name: String = "") { server?.dial(number, name: name) }
     func loadContacts() { server?.requestContacts() }
     func clearRecents() { server?.clearRecents() }

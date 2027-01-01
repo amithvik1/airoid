@@ -197,6 +197,11 @@ struct SettingsView: View {
                 row("Recent calls on this Mac") {
                     Button("Clear") { model.clearRecents() }.disabled(model.state.recents.isEmpty)
                 }
+                row("Phone notifications") {
+                    Button("Open settings") {
+                        NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
+                    }
+                }
                 row("Local Network access") { Button("Open settings") { openLocalNetworkSettings() } }
                 row("Pairing") { Button("Pair a different phone") { model.pairNewPhone() } }
             }

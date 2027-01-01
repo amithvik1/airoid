@@ -5,12 +5,12 @@ extension Color {
     init(hex: UInt32) {
         self.init(red: Double(hex >> 16 & 0xFF) / 255, green: Double(hex >> 8 & 0xFF) / 255, blue: Double(hex & 0xFF) / 255)
     }
-    static let ground = Color(hex: 0x1E1F22)
-    static let surface = Color(hex: 0x28292D)
-    static let raised = Color(hex: 0x36383D)
+    static let ground = Color(hex: 0x1D1D1D)
+    static let surface = Color(hex: 0x272727)
+    static let raised = Color(hex: 0x363636)
     static let line = Color.white.opacity(0.08)
     static let ink = Color(hex: 0xECEDEF)
-    static let muted = Color(hex: 0x9B9EA5)
+    static let muted = Color(hex: 0x9E9E9E)
     static let teal = Color(hex: 0x5CC8BE)
     static let call = Color(hex: 0x34B36A)
     static let danger = Color(hex: 0xF06A6E)

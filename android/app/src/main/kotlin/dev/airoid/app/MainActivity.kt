@@ -7,6 +7,9 @@ import android.app.StatusBarManager
 import android.content.ComponentName
 import android.graphics.drawable.Icon
 import android.content.Intent
+import android.content.res.ColorStateList
+import android.graphics.drawable.GradientDrawable
+import android.graphics.drawable.RippleDrawable
 import android.content.pm.PackageManager
 import android.graphics.Typeface
 import android.net.Uri
@@ -19,12 +22,12 @@ import android.view.View
 import android.widget.Button
 import android.widget.ImageView
 import android.widget.LinearLayout
+import android.widget.ScrollView
 import android.widget.TextView
 import android.widget.Toast
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
-import com.google.android.material.navigation.NavigationView
 
 /** The phone screens of docs/design/ui.html. */
 class MainActivity : Activity() {
@@ -36,8 +39,7 @@ class MainActivity : Activity() {
     private lateinit var access: Button
     private lateinit var bar: MaterialToolbar
     private lateinit var drawer: DrawerLayout
-    private lateinit var side: NavigationView
-    private lateinit var sideStatus: TextView
+    private lateinit var side: LinearLayout
 
     override fun onCreate(savedInstanceState: Bundle?) {
         super.onCreate(savedInstanceState)
@@ -76,42 +78,26 @@ class MainActivity : Activity() {
             addView(bar)
             addView(body, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, 0, 1f))
         }
-        side = NavigationView(this).apply {
-            addHeaderView(sideHeader())
-            setNavigationItemSelectedListener { choose(it.itemId); true }
+        side = LinearLayout(this).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(12), dp(20), dp(12), dp(20))
+        }
+        val sheet = ScrollView(this).apply {
+            background = GradientDrawable().apply {
+                setColor(getColor(R.color.surface))
+                cornerRadii = floatArrayOf(0f, 0f, dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), dp(28).toFloat(), 0f, 0f)
+            }
+            clipToOutline = true
+            isVerticalScrollBarEnabled = false
+            addView(side)
         }
         drawer = DrawerLayout(this).apply {
             addView(screen, DrawerLayout.LayoutParams(DrawerLayout.LayoutParams.MATCH_PARENT, DrawerLayout.LayoutParams.MATCH_PARENT))
-            addView(side, DrawerLayout.LayoutParams(DrawerLayout.LayoutParams.WRAP_CONTENT, DrawerLayout.LayoutParams.MATCH_PARENT, Gravity.START))
+            addView(sheet, DrawerLayout.LayoutParams(dp(320), DrawerLayout.LayoutParams.MATCH_PARENT, Gravity.START))
         }
         setContentView(drawer)
         link = MacLink.get(this)
         if (savedInstanceState == null) share(intent)
-    }
-
-    private fun sideHeader() = LinearLayout(this).apply {
-        gravity = Gravity.CENTER_VERTICAL
-        setPadding(dp(24), dp(24), dp(24), dp(16))
-        addView(ImageView(context).apply { setImageResource(R.mipmap.ic_launcher) }, LinearLayout.LayoutParams(dp(40), dp(40)))
-        addView(LinearLayout(context).apply {
-            orientation = LinearLayout.VERTICAL
-            setPadding(dp(16), 0, 0, 0)
-            addView(text(16f, R.color.text, bold = true).apply { setText(R.string.app_name) })
-            sideStatus = text(13f, R.color.muted)
-            addView(sideStatus)
-        })
-    }
-
-    private fun choose(item: Int) {
-        drawer.closeDrawers()
-        when (item) {
-            R.string.send_file -> pickFiles()
-            R.string.send_clipboard -> startActivity(Intent(this, ClipActivity::class.java))
-            R.string.search_again -> link.search()
-            R.string.notices_on, R.string.notices_off -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            R.string.add_tile -> if (Build.VERSION.SDK_INT >= 33) addTile()
-            else -> scan()
-        }
     }
 
     @Deprecated("Fine while targetSdk is below 36")
@@ -152,23 +138,75 @@ class MainActivity : Activity() {
         if (unpaired) bar.navigationIcon = null else bar.setNavigationIcon(R.drawable.ic_menu)
         bar.navigationIcon?.setTint(getColor(R.color.teal))
         drawer.setDrawerLockMode(if (unpaired) DrawerLayout.LOCK_MODE_LOCKED_CLOSED else DrawerLayout.LOCK_MODE_UNLOCKED)
-        sideStatus.text = if (connected) link.macName else getString(state)
-        fillMenu(connected)
+        fillMenu(state, connected)
     }
 
-    // Each item's id is its own label.
-    private fun fillMenu(connected: Boolean) = side.menu.run {
-        clear()
-        fun item(label: Int, icon: Int) = add(0, label, 0, label).setIcon(icon)
-        if (connected) {
-            item(R.string.send_file, R.drawable.ic_send_file)
-            item(R.string.send_clipboard, R.drawable.ic_clipboard)
-        } else item(R.string.search_again, R.drawable.ic_search)
+    private class Entry(val icon: Int, val title: Int, val detail: Int, val action: () -> Unit)
+
+    private fun fillMenu(state: Int, connected: Boolean) = side.run {
+        removeAllViews()
+        // Who it is linked to, on its own tinted card.
+        addView(LinearLayout(context).apply {
+            orientation = LinearLayout.VERTICAL
+            setPadding(dp(20), dp(20), dp(20), dp(20))
+            background = card(R.color.tonal, dp(28), dp(28))
+            addView(WaveView(context).also { it.on = connected }, LinearLayout.LayoutParams(dp(45), dp(44)))
+            addView(text(22f, R.color.text, bold = true).apply {
+                text = if (connected) link.macName else getString(R.string.app_name)
+                setPadding(0, dp(12), 0, dp(2))
+            })
+            addView(text(14f, R.color.teal).apply { setText(state) })
+        })
+        if (connected) group(R.string.group_send,
+            Entry(R.drawable.ic_send_file, R.string.send_file, R.string.send_file_detail) { pickFiles() },
+            Entry(R.drawable.ic_clipboard, R.string.send_clipboard, R.string.send_clipboard_detail) {
+                startActivity(Intent(this@MainActivity, ClipActivity::class.java))
+            })
         val listening = getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this@MainActivity, NotificationMirror::class.java))
-        item(if (listening) R.string.notices_on else R.string.notices_off, R.drawable.ic_notices)
-        if (Build.VERSION.SDK_INT >= 33) item(R.string.add_tile, R.drawable.ic_tile)
-        item(if (connected) R.string.pair_other else R.string.scan_new, R.drawable.ic_scan)
+        group(R.string.group_setup, *listOfNotNull(
+            if (connected) null else Entry(R.drawable.ic_search, R.string.search_again, R.string.looking_detail) { link.search() },
+            Entry(R.drawable.ic_notices, R.string.notices, if (listening) R.string.notices_on else R.string.notices_off) {
+                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            },
+            if (Build.VERSION.SDK_INT >= 33) Entry(R.drawable.ic_tile, R.string.add_tile, R.string.add_tile_detail) { addTile() } else null,
+            Entry(R.drawable.ic_scan, if (connected) R.string.pair_other else R.string.scan_new, R.string.pair_detail_short) { scan() },
+        ).toTypedArray())
+    }
+
+    /** A titled stack of rows: round at the ends of the stack, nearly square where they meet. */
+    private fun LinearLayout.group(title: Int, vararg entries: Entry) {
+        addView(text(13f, R.color.muted, bold = true).apply { setText(title); setPadding(dp(16), dp(24), 0, dp(10)) })
+        entries.forEachIndexed { i, entry ->
+            val row = LinearLayout(context).apply {
+                gravity = Gravity.CENTER_VERTICAL
+                setPadding(dp(16), dp(14), dp(16), dp(14))
+                background = RippleDrawable(ColorStateList.valueOf(getColor(R.color.line)),
+                    card(R.color.raised, if (i == 0) dp(24) else dp(6), if (i == entries.lastIndex) dp(24) else dp(6)), null)
+                isFocusable = true
+                setOnClickListener { drawer.closeDrawers(); entry.action() }
+                addView(ImageView(context).apply {
+                    setImageResource(entry.icon)
+                    setPadding(dp(9), dp(9), dp(9), dp(9))
+                    background = GradientDrawable().apply { shape = GradientDrawable.OVAL; setColor(getColor(R.color.tonal)) }
+                }, LinearLayout.LayoutParams(dp(40), dp(40)))
+                addView(LinearLayout(context).apply {
+                    orientation = LinearLayout.VERTICAL
+                    setPadding(dp(14), 0, 0, 0)
+                    addView(text(16f, R.color.text).apply { setText(entry.title) })
+                    addView(text(13f, R.color.muted).apply { setText(entry.detail) })
+                }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+            }
+            addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
+                .apply { topMargin = if (i == 0) 0 else dp(2) })
+        }
+    }
+
+    private fun card(color: Int, top: Int, bottom: Int) = GradientDrawable().apply {
+        setColor(getColor(color))
+        val t = top.toFloat()
+        val b = bottom.toFloat()
+        cornerRadii = floatArrayOf(t, t, t, t, b, b, b, b)
     }
 
     @androidx.annotation.RequiresApi(33)

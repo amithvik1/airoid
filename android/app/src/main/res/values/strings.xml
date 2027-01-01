@@ -7,17 +7,17 @@
     <string name="connected">Connected</string>
     <string name="scan">Scan code</string>
     <string name="scan_new">Scan a new code</string>
-    <string name="pair_other">Pair a different Mac</string>
+    <string name="pair_other">Pair another Mac</string>
     <string name="bad_code">That is not an Airoid pairing code</string>
     <string name="scan_hint">Hold the code on your Mac inside the frame</string>
     <string name="cancel">Cancel</string>
     <string name="menu">Menu</string>
-    <string name="send_clipboard">Send clipboard to Mac</string>
-    <string name="notices_on">Notifications on Mac: on</string>
-    <string name="notices_off">Show notifications on Mac</string>
+    <string name="send_clipboard">Send clipboard</string>
+    <string name="notices_on">Showing on your Mac</string>
+    <string name="notices_off">Off. Tap to allow</string>
     <string name="clip_received">Copied from your Mac</string>
     <string name="reply_failed">Reply not sent</string>
-    <string name="add_tile">Add clipboard button to Quick Settings</string>
+    <string name="add_tile">Quick Settings button</string>
     <string name="to_mac">Copy to Mac</string>
     <string name="clip_sent">Copied to your Mac</string>
     <string name="clip_empty">There is no text to send, or it is too long. Send long text as a file.</string>
@@ -25,7 +25,7 @@
     <string name="link_channel">Link to your Mac</string>
     <string name="link_notice">Linked to your Mac</string>
     <string name="search_again">Search again</string>
-    <string name="send_file">Send files to your Mac</string>
+    <string name="send_file">Send files</string>
     <string name="file_sending">Sending %1$s</string>
     <string name="file_sent">%1$s is in your Mac\'s Downloads</string>
     <string name="file_not_sent">Could not send %1$s</string>
@@ -33,4 +33,11 @@
     <string name="file_not_received">Could not save the file from your Mac</string>
     <string name="file_unreadable">That file cannot be read</string>
     <string name="file_no_mac">Not connected to your Mac</string>
+    <string name="send_file_detail">To your Mac\'s Downloads</string>
+    <string name="send_clipboard_detail">Copied text, to your Mac</string>
+    <string name="notices">Notifications</string>
+    <string name="add_tile_detail">Send clipboard from anywhere</string>
+    <string name="pair_detail_short">Scan its code</string>
+    <string name="group_send">Send</string>
+    <string name="group_setup">Settings</string>
 </resources>

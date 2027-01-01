@@ -58,7 +58,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var waiting: DispatchSourceTimer?
     private var advertise = true
 
-    public struct Note: Sendable {
+    public struct Note: Sendable, Identifiable {
+        public var id: String { key.isEmpty ? app + title + text : key }
         public var app: String, title: String, text: String
         public var key: String  // what the phone calls it, to reply or clear
         public var canReply: Bool

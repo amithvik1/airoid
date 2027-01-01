@@ -113,7 +113,7 @@ background apps). Mac -> phone: menu bar or the Home block (`copyToPhone`); writ
 app may first need "Allow restricted settings" in App info). From the Mac banner the owner can reply or clear on the phone;
 Mac notifications are not sent to the phone. Calls, ongoing ones and group summaries are left out (`mirrored`).
 
-The Mac window opens on `HomeView` (one block per feature); the sidebar's foot shows the phone's own name and charge.
+The Mac window opens on `HomeView` (phone notifications and latest calls; it must not repeat the sidebar's items); the sidebar's foot shows the phone's own name and charge.
 `phoneName` stays the model code because adb matching uses it; `State.title` is what to show.
 
 **Audio rule:** voice follows where the call was answered. Answered on Mac: Mac.
