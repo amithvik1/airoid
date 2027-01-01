@@ -26,6 +26,8 @@ final class Model {
         didSet { UserDefaults.standard.set(clips.filter(\.pinned).map(\.text), forKey: "pinnedClips") }
     }
     private var seenCopy = NSPasteboard.general.changeCount
+    var onPhone = false { didSet { followCall() } }  // the call's sound was moved back to the phone
+    var held = false { didSet { if held != oldValue { server?.hold(held) } } }
     var feeds: Set<Feed> = []  // what is coming from the phone's camera and microphone
     private let ring = Ring()
     private var hotKey: HotKey?
@@ -35,6 +37,7 @@ final class Model {
     init() {
         Look.shared.apply()
         watchClipboard()
+        keepCable()
         mirroring.ended = { [weak self] in
             guard let self else { return }
             feeds = Set(Feed.allCases.filter { self.mirroring.running($0.rawValue) })
@@ -115,6 +118,32 @@ final class Model {
         menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
     }
 
+    /// While the cable add-on is on, lets the phone reach this Mac down the USB cable.
+    private func keepCable() {
+        Task.detached {
+            while true {
+                if UserDefaults.standard.bool(forKey: Addon.usb.key), let adb = adbPath() {
+                    let process = Process()
+                    process.executableURL = URL(fileURLWithPath: adb)
+                    process.arguments = ["-d", "reverse", "tcp:47653", "tcp:47653"]
+                    process.standardOutput = FileHandle.nullDevice
+                    process.standardError = FileHandle.nullDevice
+                    if (try? process.run()) != nil { process.waitUntilExit() }
+                }
+                try? await Task.sleep(for: .seconds(5))
+            }
+        }
+    }
+
+    func media(_ action: String = "") { server?.media(action) }
+    func toggleQuiet() { server?.setQuiet(!state.quiet) }
+    func chooseWallpaper() {
+        let panel = NSOpenPanel()
+        panel.allowedContentTypes = [.image]
+        NSApplication.shared.activate()
+        if panel.runModal() == .OK, let url = panel.url { server?.send(files: [url], use: "wall") }
+    }
+
     func toggle(_ feed: Feed) {
         if feeds.contains(feed) { mirroring.stop(feed.rawValue) } else {
             mirroring.open(model: state.phoneName, title: feed.title, app: feed.rawValue, extra: feed.arguments)
@@ -143,7 +172,7 @@ final class Model {
                   let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
             let file = FileManager.default.temporaryDirectory.appending(path: "clipboard-\(UUID().uuidString).png")
             guard (try? png.write(to: file)) != nil else { return note("Could not read the picture") }
-            server?.send(files: [file], toClipboard: true)
+            server?.send(files: [file], use: "clip")
             note("Sending the picture")
         } else { note("Nothing copied") }
     }
@@ -259,12 +288,21 @@ final class Model {
             audio = nil
             audioProblem = nil
             muted = false
+            if state.call == nil {
+                if onPhone { onPhone = false }
+                held = false
+            }
+        } else if onPhone {
+            audio?.stop()
+            audio = nil
+            audioProblem = nil
         } else if audio == nil {
             for feed in [Feed.microphone, .sound] { mirroring.stop(feed.rawValue) }
             let server = server
             let audio = CallAudio(model: state.phoneName, onLive: { server?.mutePhone($0) }) { [weak self] problem in
                 Task { @MainActor in self?.audioProblem = problem }
             }
+            audio.setMuted(muted)
             audio.start()
             self.audio = audio
         }

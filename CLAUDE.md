@@ -122,7 +122,11 @@ Google Messages and WhatsApp are optional add-ons (Settings, off by default): th
 phone switch and permission: media images, all-files access; paths are kept inside shared storage), Clipboard history (pins in
 UserDefaults), automatic Mac -> phone clipboard (skips pasteboard entries marked concealed), Google Messages, WhatsApp.
 New extras belong here. Pictures copy both ways through the file transfer (`"clip"`), links open on the other side
-(`"open"`, http and https only), folders go Mac -> phone as a zip.
+(`"open"`, http and https only), folders go either way as a zip. File messages carry `"use"` ("clip", "wall").
+Also add-ons: Media remote (`Remote.kt`, polled only while Home shows it; needs Notification access), Phone controls (DND,
+wallpaper), Connect over USB (`adb -d reverse`; the phone tries 127.0.0.1 when its last address fails), Camera and sound
+(scrcpy; microphone and sound feeds stop when a call starts), Quick ring, Earbud switching (Mac side `IOBluetooth` only).
+The call banner's keypad area has Hold and "Sound to phone"; Settings has a microphone picker.
 
 **Quiet:** "Pause notifications" on the Mac, and (on by default) no banners while the phone is on Do Not Disturb
 (`"dnd"` in the phone status message). Home still lists them; calls still ring.

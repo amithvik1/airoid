@@ -4,12 +4,14 @@ import SwiftUI
 
 struct HomeView: View {
     let model: Model
+    @AppStorage(Addon.media.key) private var media = false
 
     var body: some View {
         let calls = Array(model.state.recents.prefix(3))
         Page("Home") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
+                    if media && model.state.connected { player.padding(.bottom, 12) }
                     HStack {
                         heading("Notifications")
                         Spacer()
@@ -30,6 +32,41 @@ struct HomeView: View {
                 .padding(.horizontal, 24).padding(.bottom, 20)
             }
             .scrollIndicators(.never)
+        }
+    }
+
+    /// Asks the phone every two seconds, and only while this is on screen.
+    private var player: some View {
+        let playing = model.state.media
+        return HStack(spacing: 12) {
+            if let art = playing?.art, let image = NSImage(data: art) {
+                Image(nsImage: image).resizable().frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 6))
+            } else {
+                Image(systemName: "music.note").foregroundStyle(Color.muted).frame(width: 44, height: 44)
+                    .background(Color.raised, in: RoundedRectangle(cornerRadius: 6))
+            }
+            VStack(alignment: .leading, spacing: 2) {
+                Text(playing?.title ?? (model.state.mediaDenied ? "Not allowed yet" : "Nothing playing"))
+                    .font(.system(size: 13, weight: .medium)).lineLimit(1)
+                Text(playing?.artist ?? (model.state.mediaDenied ? "Turn on Notifications in Airoid on the phone." : ""))
+                    .font(.system(size: 11)).foregroundStyle(Color.muted).lineLimit(1)
+            }
+            Spacer()
+            Group {
+                CircleButton(symbol: "backward.fill", label: "Previous") { model.media("previous") }
+                CircleButton(symbol: playing?.playing == true ? "pause.fill" : "play.fill",
+                             label: playing?.playing == true ? "Pause" : "Play") { model.media("toggle") }
+                CircleButton(symbol: "forward.fill", label: "Next") { model.media("next") }
+            }
+            .disabled(playing == nil)
+        }
+        .padding(10)
+        .modifier(Panel())
+        .task {
+            while !Task.isCancelled {
+                model.media()
+                try? await Task.sleep(for: .seconds(2))
+            }
         }
     }
 

@@ -89,4 +89,11 @@
     <string name="storage_detail">Browse all files from your Mac</string>
     <string name="open_link">Open the link from your Mac</string>
     <string name="open_on_mac">Open on Mac</string>
+    <string name="send_folder">Send a folder</string>
+    <string name="send_folder_detail">As a zip, to your Mac</string>
+    <string name="media">Media controls</string>
+    <string name="media_detail">Play and skip from your Mac</string>
+    <string name="control">Phone controls</string>
+    <string name="control_detail">Do Not Disturb and wallpaper</string>
+    <string name="wall_received">Wallpaper set from your Mac</string>
 </resources>

@@ -1,3 +1,4 @@
+import Foundation
 import Testing
 @testable import AiroidCore
 
@@ -9,6 +10,12 @@ import Testing
     #expect(clips.count == 51)
     #expect(clips.contains { $0.text == "kept" && $0.pinned })
     #expect(!clips.contains { $0.text == "1" })
+}
+
+@Test func playingIsReadOnlyWhenThereIsSomething() {
+    #expect(Server.Media([:]) == nil)
+    let media = Server.Media(["title": "Song", "playing": "1", "art": "aGk="])
+    #expect(media?.playing == true && media?.art == Data("hi".utf8) && media?.artist == "")
 }
 
 @Test func whatThePhoneListsIsReadInParts() {

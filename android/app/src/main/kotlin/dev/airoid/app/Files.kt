@@ -1,5 +1,6 @@
 package dev.airoid.app
 
+import android.app.WallpaperManager
 import android.content.ClipData
 import android.content.ClipboardManager
 import androidx.core.content.FileProvider
@@ -26,9 +27,9 @@ object Files {
     private const val PIECE = 32 * 1024
     private const val MOST_QUEUED = 512 * 1024L // more would hold up call messages
 
-    /** `clip`: a picture for the clipboard, kept in the cache instead of Downloads. */
+    /** `use`: "clip" or "wall" for a picture that goes to the clipboard or wallpaper instead of Downloads. */
     private class Incoming(val uri: Uri, val out: OutputStream, val name: String, val size: Long,
-        val clip: Boolean = false, var done: Long = 0)
+        val use: String = "", var done: Long = 0)
 
     private val main = Handler(Looper.getMainLooper())
     private val receiver = Executors.newSingleThreadExecutor()
@@ -67,14 +68,19 @@ object Files {
                     "file-end" -> incoming[id]?.let {
                         check(it.done == it.size) { "incomplete" }
                         it.out.close()
-                        if (!it.clip) app.contentResolver.update(it.uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                        if (it.use.isEmpty()) app.contentResolver.update(it.uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
                         incoming.remove(id)
                         reply(app, "file-done", id)
-                        if (it.clip) main.post {
+                        if (it.use == "wall") applyWallpaper(app, it.uri)
+                        if (it.use == "clip") main.post {
                             app.getSystemService(ClipboardManager::class.java)
                                 .setPrimaryClip(ClipData.newUri(app.contentResolver, it.name, it.uri))
                         }
-                        toast(app, if (it.clip) app.getString(R.string.clip_received) else app.getString(R.string.file_received, it.name))
+                        toast(app, when (it.use) {
+                            "clip" -> app.getString(R.string.clip_received)
+                            "wall" -> app.getString(R.string.wall_received)
+                            else -> app.getString(R.string.file_received, it.name)
+                        })
                     }
                     "file-failed" -> discard(app, id)
                 }
@@ -88,12 +94,14 @@ object Files {
 
     private fun begin(context: Context, id: String, message: JSONObject) {
         val name = safeName(message.optString("name"))
-        if (message.optString("clip") == "1") {
-            // One at a time is all a clipboard holds.
+        val use = message.optString("use")
+        if (use == "clip" || use == "wall") {
+            check(use == "clip" || Share.on(context, Share.CONTROL)) { "not allowed to change the wallpaper" }
+            // One at a time is all a clipboard or a wallpaper holds.
             val folder = File(context.cacheDir, "clip").apply { deleteRecursively(); mkdirs() }
             val file = File(folder, name)
             val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
-            incoming[id] = Incoming(uri, file.outputStream(), name, message.getString("size").toLong(), clip = true)
+            incoming[id] = Incoming(uri, file.outputStream(), name, message.getString("size").toLong(), use)
             return
         }
         val values = ContentValues().apply {
@@ -104,6 +112,10 @@ object Files {
         val uri = checkNotNull(context.contentResolver.insert(MediaStore.Downloads.EXTERNAL_CONTENT_URI, values))
         val out = checkNotNull(context.contentResolver.openOutputStream(uri))
         incoming[id] = Incoming(uri, out, name, message.getString("size").toLong())
+    }
+
+    private fun applyWallpaper(context: Context, uri: Uri) {
+        context.contentResolver.openInputStream(uri)?.use { WallpaperManager.getInstance(context).setStream(it) }
     }
 
     private fun discard(context: Context, id: String) {
@@ -166,7 +178,7 @@ object Files {
         sent[id] = name
         toast(context, context.getString(R.string.file_sending, name))
         val ok = runCatching {
-            check(socket.send(message("file").put("name", name).put("size", size.toString()).put("clip", if (clip) "1" else "0").toString()))
+            check(socket.send(message("file").put("name", name).put("size", size.toString()).put("use", if (clip) "clip" else "").toString()))
             val buffer = ByteArray(PIECE)
             var total = 0L
             while (true) {

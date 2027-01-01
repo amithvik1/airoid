@@ -37,6 +37,7 @@ struct MainView: View {
 
     @AppStorage(Addon.camera.key) private var camera = false
     @AppStorage(Addon.earbuds.key) private var earbuds = false
+    @AppStorage(Addon.phoneControls.key) private var controls = false
 
     /// Everything but Settings, which has its own place, and add-ons that are off.
     private var pages: [Section] {
@@ -96,6 +97,12 @@ struct MainView: View {
                 action("Advanced mirroring", "cursorarrow.rays") { model.mirrorAdvanced() }
                 action("Send clipboard", "doc.on.clipboard") { model.copyToPhone() }
                 action("Send files\u{2026}", "paperplane") { model.chooseFiles() }
+                if controls {
+                    action(model.state.quiet ? "Do Not Disturb off" : "Do Not Disturb", model.state.quiet ? "moon.fill" : "moon") {
+                        model.toggleQuiet()
+                    }
+                    action("Set wallpaper\u{2026}", "photo.on.rectangle") { model.chooseWallpaper() }
+                }
             }
             .disabled(!model.state.connected)
             .opacity(model.state.connected ? 1 : 0.4)

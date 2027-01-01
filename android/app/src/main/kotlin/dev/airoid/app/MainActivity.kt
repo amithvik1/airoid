@@ -171,6 +171,9 @@ class MainActivity : Activity() {
             Entry(R.drawable.ic_clipboard, R.string.send_clipboard, R.string.send_clipboard_detail) {
                 startActivity(Intent(this@MainActivity, ClipActivity::class.java))
             },
+            Entry(R.drawable.ic_send_file, R.string.send_folder, R.string.send_folder_detail) {
+                startActivityForResult(Intent(Intent.ACTION_OPEN_DOCUMENT_TREE), 8)
+            },
             Entry(R.drawable.ic_screen, R.string.share_screen, R.string.share_screen_detail) {
                 startActivity(Intent(this@MainActivity, ScreenShareActivity::class.java))
             })
@@ -204,7 +207,12 @@ class MainActivity : Activity() {
         ).toTypedArray())
         val photos = Share.on(context, Share.PHOTOS) && granted(Browse.photoPermission)
         val storage = Share.on(context, Share.STORAGE) && Environment.isExternalStorageManager()
+        val policy = getSystemService(NotificationManager::class.java).isNotificationPolicyAccessGranted
         group(R.string.group_addons,
+            toggle(R.drawable.ic_notices, R.string.media, R.string.media_detail, Share.on(context, Share.MEDIA), Share.MEDIA) {},
+            toggle(R.drawable.ic_tile, R.string.control, R.string.control_detail, Share.on(context, Share.CONTROL) && policy, Share.CONTROL) {
+                if (!policy) startActivity(Intent(Settings.ACTION_NOTIFICATION_POLICY_ACCESS_SETTINGS))
+            },
             toggle(R.drawable.ic_screen, R.string.photos, R.string.photos_detail, photos, Share.PHOTOS) {
                 if (!granted(Browse.photoPermission)) requestPermissions(arrayOf(Browse.photoPermission), 7)
             },
@@ -362,6 +370,10 @@ class MainActivity : Activity() {
     @Deprecated("Fine for a plain Activity")
     override fun onActivityResult(requestCode: Int, resultCode: Int, data: Intent?) {
         super.onActivityResult(requestCode, resultCode, data)
+        if (requestCode == 8) {
+            data?.data?.let { sendFolder(this, it) }
+            return
+        }
         if (requestCode == 3) {
             val clip = data?.clipData
             val uris = if (clip != null) (0 until clip.itemCount).map { clip.getItemAt(it).uri } else listOfNotNull(data?.data)

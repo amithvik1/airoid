@@ -27,6 +27,13 @@ class CallMuter : InCallService() {
         private var sounding: Call? = null
         private val quiet = Runnable { sounding?.stopDtmfTone(); sounding = null }
 
+        /** Puts the call on hold, or takes it off. */
+        fun hold(on: Boolean) {
+            @Suppress("DEPRECATION")
+            val call = service?.calls?.firstOrNull { it.state == Call.STATE_ACTIVE || it.state == Call.STATE_HOLDING } ?: return
+            if (on) call.hold() else call.unhold()
+        }
+
         /** A key pressed on the Mac, for "press 1 for..." menus. */
         @Suppress("DEPRECATION") // Call.details.state needs API 31, which is the minimum, but reads the same
         fun tone(digit: String) {

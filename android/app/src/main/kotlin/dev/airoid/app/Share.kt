@@ -13,8 +13,10 @@ object Share {
 
     const val PHOTOS = "photos"
     const val STORAGE = "storage"
+    const val MEDIA = "media"
+    const val CONTROL = "control" // the Mac may change Do Not Disturb and the wallpaper
     // Costly or wide open, so off until switched on.
-    private val off = setOf(REPLIES, PHOTOS, STORAGE)
+    private val off = setOf(REPLIES, PHOTOS, STORAGE, CONTROL)
 
     fun prefs(context: Context) = context.getSharedPreferences("share", Context.MODE_PRIVATE)
     fun on(context: Context, what: String) = prefs(context).getBoolean(what, what !in off)

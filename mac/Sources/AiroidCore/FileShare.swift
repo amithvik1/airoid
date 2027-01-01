@@ -46,7 +46,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
     private let send: Send
     private let changed: () -> Void
     private var outbox: [(id: String, url: URL)] = []
-    private var clips: Set<String> = []  // ids of pictures that are for the clipboard, either way
+    private var uses: [String: String] = [:]  // what a file is for, by id, when not just to be kept
     private let clipped: (URL) -> Void
     private var sending: (id: String, handle: FileHandle)?
     private var receiving: [String: (handle: FileHandle, part: URL)] = [:]
@@ -60,7 +60,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
         self.changed = changed
     }
 
-    func send(_ files: [URL], clip: Bool = false) {
+    func send(_ files: [URL], use: String = "") {
         for url in files {
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             let regular = values?.isRegularFile == true
@@ -70,7 +70,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
             if !regular || transfer.size > Self.largest { transfer.state = .failed }  // folders, among others
             add(transfer)
             if transfer.state == .waiting { outbox.append((transfer.id, url)) }
-            if clip { clips.insert(transfer.id) }
+            if !use.isEmpty { uses[transfer.id] = use }
         }
         changed()
         next()
@@ -105,7 +105,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
         let (id, url) = outbox.removeFirst()
         guard let transfer = transfers.first(where: { $0.id == id }), let handle = try? FileHandle(forReadingFrom: url),
               send(["type": "file", "id": id, "name": transfer.name, "size": String(transfer.size),
-                    "clip": clips.contains(id) ? "1" : "0"], nil)
+                    "use": uses[id] ?? ""], nil)
         else {
             fail(id)
             return next()
@@ -161,7 +161,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
         guard FileManager.default.createFile(atPath: part.path, contents: nil),
               let handle = try? FileHandle(forWritingTo: part) else { return reject(id) }
         receiving[id] = (handle, part)
-        if message["clip"] == "1" { clips.insert(id) }
+        if message["use"] == "clip" { uses[id] = "clip" }
         changed()
     }
 
@@ -178,7 +178,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
         guard let open = receiving[id], let transfer = transfers.first(where: { $0.id == id }) else { return }
         guard transfer.done == transfer.size, (try? open.handle.close()) != nil else { return reject(id) }
         // A picture for the clipboard does not belong in Downloads.
-        var destination = clips.contains(id)
+        var destination = uses[id] == "clip"
             ? FileManager.default.temporaryDirectory.appending(path: "clip-\(UUID().uuidString)-\(transfer.name)")
             : unused(transfer.name)
         guard (try? FileManager.default.moveItem(at: open.part, to: destination)) != nil else { return reject(id) }
@@ -189,7 +189,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
         receiving[id] = nil
         update(id) { $0.state = .finished; $0.url = destination; $0.name = destination.lastPathComponent }
         _ = send(["type": "file-done", "id": id], nil)
-        if clips.contains(id) { clipped(destination) }
+        if uses[id] == "clip" { clipped(destination) }
         changed()
     }
 

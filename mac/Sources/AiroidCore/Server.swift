@@ -23,6 +23,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var canText = false  // the phone will send texts typed here
         public var quiet = false    // the phone is on Do Not Disturb
         public var browse = Browse()  // the Photos and Phone files add-ons
+        public var media: Media?
+        public var mediaDenied = false
         public var apps: [PhoneApp] = []  // what the phone can open, by name
         public init() {}
     }
@@ -66,6 +68,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var apps: [PhoneApp] = []
     private var canText = false
     private var browse = Browse()
+    private var media: Media?
+    private var mediaDenied = false
     private var phoneQuiet = false
     private var dialling: UUID?  // a dial the phone has not confirmed yet
     private let addressFile: URL  // the phone's last IP address
@@ -210,6 +214,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.apps = []
             self.canText = false
             self.browse = Browse()
+            self.media = nil
+            self.mediaDenied = false
             self.phoneQuiet = false
             self.setContacts()
             try? FileManager.default.removeItem(at: self.addressFile)
@@ -289,6 +295,11 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public func requestFolder(_ path: String) { ask(["type": "dir", "path": path]) }
     public func fetchFile(_ path: String) { ask(["type": "file-get", "path": path]) }
 
+    /// `action`: nothing to only look, "toggle", "next" or "previous".
+    public func media(_ action: String = "") { ask(["type": "media", "do": action]) }
+    public func setQuiet(_ on: Bool) { ask(["type": "set-dnd", "on": on ? "1" : "0"]) }
+    public func hold(_ on: Bool) { ask(["type": "hold", "on": on ? "1" : "0"]) }
+
     private func ask(_ message: [String: String]) {
         queue.async {
             if let phone = self.phone { self.send(message, on: phone) }
@@ -319,8 +330,9 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private func name(of number: String) -> String { names[Self.numberKey(number)] ?? "" }
 
     /// Sends files to the phone's Downloads.
-    public func send(files urls: [URL], toClipboard: Bool = false) {
-        queue.async { self.files.send(urls, clip: toClipboard) }
+    /// `use`: what the phone does with it besides saving: "clip" or "wall".
+    public func send(files urls: [URL], use: String = "") {
+        queue.async { self.files.send(urls, use: use) }
     }
 
     public func clearTransfers() {
@@ -382,6 +394,15 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         if message["type"] == "apps" { return add(apps: message) }
         if message["type"] == "photos" { browse.take(photos: message); return publish() }
         if message["type"] == "dir" { browse.take(folder: message); return publish() }
+        if message["type"] == "media" {
+            let (new, denied) = (Media(message), message["denied"] != nil)
+            // Asked for every couple of seconds: only a change is news.
+            if new != media || denied != mediaDenied {
+                (media, mediaDenied) = (new, denied)
+                publish()
+            }
+            return
+        }
         if message["type"] == "open" {
             // Only web addresses: the phone must not be able to open anything else here.
             if let url = URL(string: message["url"] ?? ""), ["http", "https"].contains(url.scheme) { onLink(url) }
@@ -511,10 +532,14 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.apps = []
             self.canText = false
             self.browse = Browse()
+            self.media = nil
+            self.mediaDenied = false
             self.phoneQuiet = false
             self.files.disconnected()  // half a file does not carry over to a new connection
             self.phone = connection
-            if case .hostPort(let host, _) = connection.currentPath?.remoteEndpoint {
+            // Over USB the phone appears as this Mac itself: that must not replace the address it had on Wi-Fi.
+            if case .hostPort(let host, _) = connection.currentPath?.remoteEndpoint,
+               !("\(host)".hasPrefix("127.") && FileManager.default.fileExists(atPath: self.addressFile.path)) {
                 try? "\(host)".write(to: self.addressFile, atomically: true, encoding: .utf8)
             }
             self.phoneName = String((message["name"] ?? "Phone").prefix(60))
@@ -576,6 +601,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         state.apps = apps
         state.canText = canText
         state.browse = browse
+        state.media = media
+        state.mediaDenied = mediaDenied
         state.quiet = phoneQuiet
         onChange(state)
     }

@@ -73,6 +73,11 @@ private struct CallView: View {
             if keypad, call?.answered != nil {
                 Text(typed.isEmpty ? " " : typed).font(.system(.title3, design: .rounded)).lineLimit(1).truncationMode(.head)
                 KeyGrid(size: 48, system: true) { typed += $0; model.tone($0) }
+                HStack {
+                    Button(model.held ? "Resume" : "Hold") { model.held.toggle() }
+                    Button(model.onPhone ? "Sound to Mac" : "Sound to phone") { model.onPhone.toggle() }
+                }
+                .buttonStyle(PillStyle())
             }
         }
         .padding(14)
@@ -102,7 +107,7 @@ private struct CallView: View {
             if call?.answered != nil {
                 round("mic.slash.fill", model.muted ? Color.accentColor : Color.gray, model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
                 round("circle.grid.3x3.fill", keypad ? Color.accentColor : Color.gray,
-                      keypad ? "Hide keypad" : "Keypad") { keypad.toggle() }
+                      keypad ? "Less" : "Keypad, hold and sound") { keypad.toggle() }
             }
             let ringing = call?.answered == nil && call?.outgoing != true
             round("phone.down.fill", Color.red, ringing ? "Decline" : "Hang up") { model.end() }

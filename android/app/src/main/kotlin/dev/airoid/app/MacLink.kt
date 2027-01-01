@@ -210,7 +210,7 @@ class MacLink private constructor(private val context: Context) {
                     if (reply.optString("type") != "ok") return@post onCommand(reply)
                     main.removeCallbacks(retry)
                     prefs.edit().remove("token").putString("name", reply.optString("name").take(60))
-                        .putString("host", host.hostAddress).putInt("port", port).apply()
+                        .apply { if (!host.isLoopbackAddress) putString("host", host.hostAddress) }.putInt("port", port).apply()
                     call?.let { webSocket.send(it) }
                     webSocket.send(phoneStatus(context).toString())
                     wait = FIRST_WAIT
@@ -228,6 +228,8 @@ class MacLink private constructor(private val context: Context) {
             if (socket !== webSocket) return@post
             socket = null
             macPower = null
+            // The last address did not answer: a USB cable may (the Mac's "Connect over USB" add-on).
+            val cable = guessing
             guessing = false
             onCommand(JSONObject().put("type", "disconnected"))
             // Without the Mac the phone's own mic must work again.
@@ -235,6 +237,7 @@ class MacLink private constructor(private val context: Context) {
             show(R.string.looking)
             main.removeCallbacks(retry)
             main.postDelayed(retry, 3_000)
+            if (cable) connect(InetAddress.getByName("127.0.0.1"), prefs.getInt("port", 47653))
             next()
         }
     }

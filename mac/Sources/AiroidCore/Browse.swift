@@ -13,6 +13,22 @@ extension Server {
         public var size: Int64
     }
 
+    /// What is playing on the phone.
+    public struct Media: Sendable, Equatable {
+        public var title: String, artist: String
+        public var playing: Bool
+        public var art: Data?  // JPEG
+
+        /// nil when nothing is playing or paused there.
+        init?(_ message: [String: String]) {
+            guard let title = message["title"] else { return nil }
+            self.title = String(title.prefix(200))
+            artist = String((message["artist"] ?? "").prefix(200))
+            playing = message["playing"] == "1"
+            art = message["art"].flatMap { Data(base64Encoded: $0) }
+        }
+    }
+
     public struct Browse: Sendable {
         public var photos: [Photo] = []  // newest first
         public var photosAllowed: Bool?  // nil until the phone has answered

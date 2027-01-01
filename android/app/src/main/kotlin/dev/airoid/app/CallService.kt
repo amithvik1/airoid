@@ -108,7 +108,7 @@ class CallService : Service() {
     private fun command(message: JSONObject) {
         val telecom = getSystemService(TelecomManager::class.java)
         val type = message.optString("type")
-        if (!Share.on(this, Share.CALLS) && type in setOf("answer", "end", "dial", "dtmf", "mute")) {
+        if (!Share.on(this, Share.CALLS) && type in setOf("answer", "end", "dial", "dtmf", "mute", "hold")) {
             if (type == "dial") dialFailed()
             return
         }
@@ -137,6 +137,9 @@ class CallService : Service() {
                 }
                 "mirror-start" -> MirrorService.ask(this)
                 "mirror-stop" -> stopService(Intent(this, MirrorService::class.java))
+                "hold" -> CallMuter.hold(message.optString("on") == "1")
+                "media" -> Remote.media(this, message.optString("do"))
+                "set-dnd" -> Remote.quiet(this, message.optString("on") == "1")
                 "dtmf" -> CallMuter.tone(message.optString("digit"))
                 "mute" -> CallMuter.wanted = message.optString("on") == "1"
             }
