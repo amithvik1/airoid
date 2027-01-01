@@ -9,15 +9,23 @@ struct MenuPanel: View {
     @AppStorage(Addon.clipboardHistory.key) private var history = false
 
     var body: some View {
-        VStack(spacing: 8) {
+        VStack(spacing: 6) {
             header
             if model.state.connected {
-                HStack(spacing: 8) {
+                LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                     tile(model.state.ringing ? "bell.slash.fill" : "bell.and.waves.left.and.right.fill",
-                         model.state.ringing ? "Stop" : "Ring", Tile.coral) { model.ringPhone() }
-                    tile("rectangle.on.rectangle", "Screen", Tile.blue) { model.mirror() }
-                    tile("message.fill", "Messages", Tile.violet) { show(.messages) }
-                    tile("folder.fill", "Send files", Tile.amber) { model.chooseFiles() }
+                         model.state.ringing ? "Stop" : "Ring", .red) { model.ringPhone() }
+                    tile("rectangle.on.rectangle", "Screen", .blue) { model.mirror() }
+                    tile("cursorarrow.rays", "Control", .indigo) { model.mirrorAdvanced() }
+                    tile("message.fill", "Messages", .green) { show(.messages) }
+                    tile("folder.fill", "Send files", .orange) { model.chooseFiles() }
+                    tile("doc.on.clipboard.fill", "Clipboard", .teal) { model.copyToPhone() }
+                        .help("Send what you copied to the phone")
+                    tile(model.paused ? "bell.slash.fill" : "moon.fill", model.paused ? "Resume" : "Pause", .purple) {
+                        model.pause(for: model.paused ? nil : .zero)
+                    }
+                    .help("Pause notifications; right-click for one hour").contextMenu { PauseMenu(model: model) }
+                    tile("macwindow", "Open app", .pink) { show(.home) }
                 }
                 apps
                 if media { MediaPlayer(model: model, menu: true) }
@@ -28,37 +36,23 @@ struct MenuPanel: View {
             if history, !model.clips.isEmpty { clips }
             if !model.notes.isEmpty { notifications }
         }
-        .padding(10)
-        .frame(width: 300)
+        .padding(8)
+        .frame(width: 272)
         .foregroundStyle(Color.ink)
-        .onAppear { if model.state.connected { model.loadApps() } }
+        .task(id: model.state.connected) { if model.state.connected { model.loadApps() } }
     }
 
     private var header: some View {
         HStack(spacing: 10) {
-            Image(systemName: "iphone").font(.system(size: 17, weight: .semibold)).foregroundStyle(Tile.ink)
-                .frame(width: 36, height: 36)
-                .background(Color.accent.gradient, in: RoundedRectangle(cornerRadius: 12, style: .continuous))
+            Image(systemName: "iphone").font(.system(size: 18)).foregroundStyle(Color.accent)
             VStack(alignment: .leading, spacing: 1) {
                 Text(model.state.connected ? model.state.title : "Airoid").font(.system(size: 13, weight: .semibold))
                 Text(status).font(.system(size: 11)).foregroundStyle(Color.muted)
             }
             .lineLimit(1)
             Spacer(minLength: 0)
-            CircleButton(symbol: "gearshape.fill", label: "Settings", size: 26) { show(.settings) }
-            Menu {
-                Button("Open Airoid") { show(.home) }
-                if model.state.connected {
-                    Button("Advanced Mirroring") { model.mirrorAdvanced() }
-                    Button("Send Clipboard to Phone") { model.copyToPhone() }
-                }
-                PauseMenu(model: model)
-                Divider()
-                Button("Quit") { NSApplication.shared.terminate(nil) }
-            } label: {
-                Image(systemName: "ellipsis")
-            }
-            .menuStyle(.borderlessButton).menuIndicator(.hidden).fixedSize().accessibilityLabel("More")
+            CircleButton(symbol: "gearshape.fill", label: "Settings", size: 24) { show(.settings) }
+            CircleButton(symbol: "power", label: "Quit Airoid", size: 24) { NSApplication.shared.terminate(nil) }
         }
         .widget()
     }
@@ -69,16 +63,15 @@ struct MenuPanel: View {
         return "Connected \u{00B7} \(battery)%" + (model.state.charging ? " \u{26A1}\u{FE0E}" : "")
     }
 
-    /// A square that does one thing.
+    /// A small square that does one thing.
     private func tile(_ symbol: String, _ title: String, _ colour: Color, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
-            VStack(spacing: 5) {
-                Image(systemName: symbol).font(.system(size: 18, weight: .semibold)).frame(height: 22)
-                Text(title).font(.system(size: 10, weight: .semibold)).lineLimit(1)
+            VStack(spacing: 3) {
+                Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(colour).frame(height: 17)
+                Text(title).font(.system(size: 9.5)).lineLimit(1)
             }
-            .foregroundStyle(Tile.ink)
-            .frame(maxWidth: .infinity, minHeight: 64, maxHeight: 64)
-            .background(colour.gradient, in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+            .frame(maxWidth: .infinity, minHeight: 48, maxHeight: 48)
+            .background(Color.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 13, style: .continuous))
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
@@ -90,15 +83,15 @@ struct MenuPanel: View {
         let shown = (recent + model.state.apps.filter { !model.recentApps.contains($0.id) }).prefix(5)
         if !shown.isEmpty {
             VStack(spacing: 8) {
-                heading("Apps", "square.grid.2x2.fill", Tile.blue, .apps)
+                heading("Apps", "square.grid.2x2.fill", .blue, .apps)
                 HStack(alignment: .top, spacing: 4) {
                     ForEach(Array(shown)) { app in
                         Button { model.open(app) } label: {
                             VStack(spacing: 3) {
                                 if let icon = app.icon, let image = NSImage(data: icon) {
-                                    Image(nsImage: image).resizable().frame(width: 32, height: 32)
+                                    Image(nsImage: image).resizable().frame(width: 28, height: 28)
                                 } else {
-                                    Image(systemName: "app.fill").font(.system(size: 28)).frame(width: 32, height: 32)
+                                    Image(systemName: "app.fill").font(.system(size: 24)).frame(width: 28, height: 28)
                                 }
                                 Text(app.name).font(.system(size: 9.5)).foregroundStyle(Color.muted).lineLimit(1)
                             }
@@ -114,7 +107,7 @@ struct MenuPanel: View {
 
     private var clips: some View {
         VStack(spacing: 7) {
-            heading("Clipboard", "doc.on.clipboard.fill", Tile.amber, .clipboard)
+            heading("Clipboard", "doc.on.clipboard.fill", .teal, .clipboard)
             ForEach(Array(model.clips.prefix(2)), id: \.self) { clip in
                 row(clip.text, help: "Copy") {
                     Text(clip.text.split(whereSeparator: \.isNewline).joined(separator: " "))
@@ -127,7 +120,7 @@ struct MenuPanel: View {
 
     private var notifications: some View {
         VStack(spacing: 7) {
-            heading("Notifications", "bell.fill", Tile.coral, .home)
+            heading("Notifications", "bell.fill", .red, .home)
             ForEach(model.notes.prefix(2)) { note in
                 row(note.text, help: "Copy the text") {
                     VStack(alignment: .leading, spacing: 0) {
@@ -153,10 +146,8 @@ struct MenuPanel: View {
     private func heading(_ title: String, _ symbol: String, _ colour: Color, _ section: Section) -> some View {
         Button { show(section) } label: {
             HStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 9, weight: .bold)).foregroundStyle(Tile.ink)
-                    .frame(width: 18, height: 18)
-                    .background(colour.gradient, in: RoundedRectangle(cornerRadius: 6, style: .continuous))
-                Text(title).font(.system(size: 12, weight: .semibold))
+                Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(colour)
+                Text(title).font(.system(size: 11, weight: .semibold))
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.muted)
             }
@@ -172,15 +163,9 @@ struct MenuPanel: View {
     }
 }
 
-/// The panel's own colours: soft, and dark ink reads on all of them in either theme.
-private enum Tile {
-    static let coral = Color(hex: 0xFF9C8F), blue = Color(hex: 0x8FC1FF), violet = Color(hex: 0xC3ADFF)
-    static let amber = Color(hex: 0xFFD077), ink = Color(hex: 0x1D1D1D)
-}
-
 private extension View {
     func widget() -> some View {
-        padding(10).frame(maxWidth: .infinity)
-            .background(Color.ink.opacity(0.07), in: RoundedRectangle(cornerRadius: 18, style: .continuous))
+        padding(8).frame(maxWidth: .infinity)
+            .background(Color.ink.opacity(0.05), in: RoundedRectangle(cornerRadius: 14, style: .continuous))
     }
 }

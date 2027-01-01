@@ -151,8 +151,8 @@ follows the phone's rotation (`MirrorService.onConfigurationChanged` resizes the
 The accent is nudged until readable (`Tint.swift` / `Look.kt`, same sums). Phone: `Look.kt` overrides the colour resources per
 activity with Material's `ColorResourcesOverride`, which also adds white placeholder theme colours, so the app theme is re-applied after it.
 
-**Menu bar** is a panel (`MenuPanel.swift`, the owner's choice): Ring Phone, screen, messages, files, apps, media, recent
-clipboard and notifications. "Ring Phone" (`Find.kt`) rings as an alarm for 30 s and can be stopped on either side.
+**Menu bar** is a panel (`MenuPanel.swift`, the owner's choice): small neutral buttons with coloured icons (not colour
+blocks), nothing tucked into a "..." menu, then apps, media, recent clipboard and notifications. "Ring Phone" (`Find.kt`) rings as an alarm for 30 s and can be stopped on either side.
 Choices of a few use `Segments` (`Theme.swift`), not the system segmented control. The Files page takes Command-V.
 
 **Mac battery** is sent to the phone (`Power.swift`, `{"type":"mac"}`) when it connects and changes.

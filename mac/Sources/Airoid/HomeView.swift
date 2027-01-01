@@ -111,11 +111,11 @@ private struct NoteRow: View {
 /// What the phone is playing. Asks it every two seconds, and only while this is on screen.
 struct MediaPlayer: View {
     let model: Model
-    var menu = false  // smaller, rounder and tinted in the menu bar's panel
+    var menu = false  // smaller and rounder in the menu bar's panel
     @State private var probe = NSView()
 
-    private var side: CGFloat { menu ? 24 : 28 }
-    private var art: CGFloat { menu ? 36 : 44 }
+    private var side: CGFloat { menu ? 22 : 28 }
+    private var art: CGFloat { menu ? 30 : 44 }
     private var corner: CGFloat { menu ? 10 : 6 }
 
     var body: some View {
@@ -142,9 +142,9 @@ struct MediaPlayer: View {
             }
             .disabled(playing == nil)
         }
-        .padding(10)
-        .background(menu ? Color(hex: 0xFF8FC7).opacity(0.18) : .surface, in: RoundedRectangle(cornerRadius: menu ? 18 : 10, style: .continuous))
-        .overlay(RoundedRectangle(cornerRadius: menu ? 18 : 10, style: .continuous).strokeBorder(menu ? .clear : Color.line))
+        .padding(menu ? 8 : 10)
+        .background(menu ? Color.ink.opacity(0.05) : .surface, in: RoundedRectangle(cornerRadius: menu ? 14 : 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: menu ? 14 : 10, style: .continuous).strokeBorder(menu ? .clear : Color.line))
         .background(Probe(view: probe))
         .task {
             while !Task.isCancelled {
