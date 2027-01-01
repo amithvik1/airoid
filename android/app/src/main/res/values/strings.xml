@@ -13,6 +13,8 @@
     <string name="cancel">Cancel</string>
     <string name="menu">Menu</string>
     <string name="send_clipboard">Send clipboard to Mac</string>
+    <string name="notices_on">Notifications on Mac: on</string>
+    <string name="notices_off">Show notifications on Mac</string>
     <string name="add_tile">Add clipboard button to Quick Settings</string>
     <string name="to_mac">Copy to Mac</string>
     <string name="clip_sent">Copied to your Mac</string>

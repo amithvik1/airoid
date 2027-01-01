@@ -2,6 +2,7 @@ package dev.airoid.app
 
 import android.Manifest
 import android.app.Activity
+import android.app.NotificationManager
 import android.app.StatusBarManager
 import android.content.ComponentName
 import android.graphics.drawable.Icon
@@ -107,6 +108,7 @@ class MainActivity : Activity() {
             R.string.send_file -> pickFiles()
             R.string.send_clipboard -> startActivity(Intent(this, ClipActivity::class.java))
             R.string.search_again -> link.search()
+            R.string.notices_on, R.string.notices_off -> startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             R.string.add_tile -> if (Build.VERSION.SDK_INT >= 33) addTile()
             else -> scan()
         }
@@ -162,6 +164,9 @@ class MainActivity : Activity() {
             item(R.string.send_file, R.drawable.ic_send_file)
             item(R.string.send_clipboard, R.drawable.ic_clipboard)
         } else item(R.string.search_again, R.drawable.ic_search)
+        val listening = getSystemService(NotificationManager::class.java)
+            .isNotificationListenerAccessGranted(ComponentName(this@MainActivity, NotificationMirror::class.java))
+        item(if (listening) R.string.notices_on else R.string.notices_off, R.drawable.ic_notices)
         if (Build.VERSION.SDK_INT >= 33) item(R.string.add_tile, R.drawable.ic_tile)
         item(if (connected) R.string.pair_other else R.string.scan_new, R.drawable.ic_scan)
     }

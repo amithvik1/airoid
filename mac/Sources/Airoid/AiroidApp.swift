@@ -2,6 +2,7 @@ import AiroidCore
 import AVFoundation
 import CoreImage.CIFilterBuiltins
 import SwiftUI
+import UserNotifications
 
 @MainActor @Observable
 final class Model {
@@ -9,18 +10,23 @@ final class Model {
     private var server: Server?
     private let popup = CallPopup()
     private var audio: CallAudio?
+    private let banners = Banners()
     var audioProblem: String?
     var section = Section.keypad
     var muted = false { didSet { audio?.setMuted(muted) } }
 
     init() {
         AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
+        UNUserNotificationCenter.current().delegate = banners
+        UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         do {
             let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid"), onClipboard: { text in
                 Task { @MainActor in
                     NSPasteboard.general.clearContents()
                     NSPasteboard.general.setString(text, forType: .string)
                 }
+            }, onNotification: { app, title, text in
+                Banners.show(app: app, title: title, text: text)
             }) { [weak self] state in
                 Task { @MainActor in
                     guard let self else { return }
@@ -70,6 +76,21 @@ final class Model {
     func search() { server?.search() }
     func answer() { server?.answer() }
     func end() { server?.end() }
+}
+
+/// The phone's notifications, shown as the Mac's own. macOS settings decide how, or whether at all.
+private final class Banners: NSObject, UNUserNotificationCenterDelegate {
+    static func show(app: String, title: String, text: String) {
+        let content = UNMutableNotificationContent()
+        content.title = title.isEmpty ? app : title
+        content.subtitle = title.isEmpty ? "" : app
+        content.body = text
+        UNUserNotificationCenter.current().add(UNNotificationRequest(identifier: UUID().uuidString, content: content, trigger: nil))
+    }
+
+    // Also while Airoid is the app in front.
+    func userNotificationCenter(_ center: UNUserNotificationCenter, willPresent notification: UNNotification) async
+        -> UNNotificationPresentationOptions { [.banner, .list] }
 }
 
 @main

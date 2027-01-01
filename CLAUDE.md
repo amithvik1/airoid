@@ -109,6 +109,10 @@ Mac saves to Downloads (quarantined), phone to Downloads/Airoid. Folders and res
 **Clipboard** is phone -> Mac only (owner's choice), always on a tap: `Clip.kt` (selection menu, share,
 Quick Settings tile, app menu). Android hides the clipboard from background apps.
 
+**Notifications** are phone -> Mac only: `NotificationMirror.kt` (needs Android's "Notification access", which is the
+on/off switch; a sideloaded app may first need "Allow restricted settings" in its App info). Calls, ongoing ones and group
+summaries are left out (`mirrored` in `Dialling.kt`). Nothing is stored; dismissing and replying are not supported.
+
 **Audio rule:** voice follows where the call was answered. Answered on Mac: Mac.
 Answered on phone: phone or earbuds.
 
@@ -118,7 +122,7 @@ Answered on phone: phone or earbuds.
 
 1. Clipboard sync (Mac -> phone automatic; phone -> Mac needs a tap, because Android 10+
    blocks background clipboard reads).
-2. Notifications, chunked file transfer (order not decided).
+2. Notification dismiss and reply.
 
 ## Constraints
 

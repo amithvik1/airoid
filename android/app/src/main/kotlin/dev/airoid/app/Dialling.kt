@@ -1,5 +1,7 @@
 package dev.airoid.app
 
+import android.app.Notification
+
 /** The number without its spacing, or null if it holds anything a dial pad cannot type. */
 fun dialable(number: String): String? = number.filterNot { it in " -().\u00a0" }
     .takeIf { it.length <= 40 && it.matches(Regex("""\+?[0-9*#]+""")) }
@@ -13,6 +15,12 @@ fun safeName(name: String): String = name.substringAfterLast('/').substringAfter
 
 /** Text the Mac can take in one message, even if every character needs escaping; else null. */
 fun clipText(text: CharSequence?): String? = text?.toString()?.takeIf { it.isNotEmpty() && it.length <= 20_000 }
+
+/** Whether the Mac should show a notification: not ours, ongoing ones, group headings, calls or empty ones. */
+fun mirrored(own: Boolean, flags: Int, category: String?, title: CharSequence?, text: CharSequence?): Boolean =
+    !own && flags and (Notification.FLAG_ONGOING_EVENT or Notification.FLAG_GROUP_SUMMARY or Notification.FLAG_LOCAL_ONLY) == 0 &&
+        category !in setOf(Notification.CATEGORY_CALL, Notification.CATEGORY_TRANSPORT, Notification.CATEGORY_PROGRESS) &&
+        !(title.isNullOrBlank() && text.isNullOrBlank())
 
 /** "name<tab>number" lines, a few hundred to a message: the Mac takes 64 KB at most. */
 fun contactParts(contacts: List<Pair<String, String>>): List<String> {

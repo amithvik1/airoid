@@ -1,6 +1,8 @@
 package dev.airoid.app
 
 import org.junit.Assert.assertEquals
+import org.junit.Assert.assertFalse
+import org.junit.Assert.assertTrue
 import org.junit.Assert.assertNull
 import org.junit.Test
 
@@ -37,5 +39,16 @@ class DiallingTest {
         assertEquals('#', toneKey("#"))
         assertNull(toneKey("12"))
         assertNull(toneKey("a"))
+    }
+}
+
+class MirrorTest {
+    @Test fun onlyRealMessagesAreMirrored() {
+        assertTrue(mirrored(own = false, flags = 0, category = "msg", title = "Mira", text = "hi"))
+        assertFalse(mirrored(own = true, flags = 0, category = null, title = "a", text = "b"))
+        assertFalse(mirrored(own = false, flags = 0x2 /* ongoing */, category = null, title = "a", text = "b"))
+        assertFalse(mirrored(own = false, flags = 0x200 /* group summary */, category = null, title = "a", text = "b"))
+        assertFalse(mirrored(own = false, flags = 0, category = "call", title = "a", text = "b"))
+        assertFalse(mirrored(own = false, flags = 0, category = null, title = "", text = " "))
     }
 }

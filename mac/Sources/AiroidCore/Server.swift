@@ -54,10 +54,14 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var waiting: DispatchSourceTimer?
     private var advertise = true
 
+    private let onNotification: @Sendable (_ app: String, _ title: String, _ text: String) -> Void
+
     public init(folder: URL, downloads: URL = .downloadsDirectory,
                 onClipboard: @escaping @Sendable (String) -> Void = { _ in },
+                onNotification: @escaping @Sendable (String, String, String) -> Void = { _, _, _ in },
                 onChange: @escaping @Sendable (State) -> Void) throws {
         self.onClipboard = onClipboard
+        self.onNotification = onNotification
         self.downloads = downloads
         identity = try Identity.loadOrCreate(in: folder)
         pairing = Pairing(folder: folder)
@@ -253,6 +257,11 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         if message["type"] == "contacts" { return add(contacts: message) }
         if message["type"] == "clipboard" {
             if let text = message["text"], !text.isEmpty { onClipboard(text) }
+            return
+        }
+        if message["type"] == "notification" {
+            let title = message["title"] ?? "", text = message["text"] ?? ""
+            if !title.isEmpty || !text.isEmpty { onNotification(message["app"] ?? "", title, text) }
             return
         }
         if message["type"] == "chunk" || message["type"]?.hasPrefix("file") == true { return files.handle(message) }

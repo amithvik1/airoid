@@ -224,3 +224,22 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     while copied.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(20)) }
     #expect(copied.withLock { $0 } == ["नमस्ते\nhttps://example.com"])
 }
+
+@Test(.timeLimit(.minutes(1))) func notificationsFromThePhoneArrive() async throws {
+    let box = Box(), shown = OSAllocatedUnfairLock(initialState: [[String]]())
+    let server = try Server(folder: folder(), onNotification: { app, title, text in
+        shown.withLock { $0.append([app, title, text]) }
+    }) { box.state = $0 }
+    try server.start(advertise: false)
+    defer { server.stop() }
+    while box.state.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: try #require(query.first { $0.name == "fp" }?.value))
+    let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
+
+    try await socket.send(.string(#"{"type":"notification","app":"Chat","title":"","text":""}"#))  // nothing to show
+    try await socket.send(.string(#"{"type":"notification","app":"Chat","title":"Mira","text":"on my way"}"#))
+    while shown.withLock({ $0.isEmpty }) { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(shown.withLock { $0 } == [["Chat", "Mira", "on my way"]])
+}
