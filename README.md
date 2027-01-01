@@ -5,11 +5,6 @@
 Use your Android phone from your Mac: calls, texts, notifications, files, clipboard and screen.
 An open-source (GPL-3.0) alternative to LinkMyMac. Everything goes directly between your two devices. There is no account and no server.
 
-> **Early software.** It is developed against one phone (realme Narzo 70 Pro, Android 16) and one Mac (Apple M5, macOS 27.2).
-> Several features have only been built and unit-tested, not yet tried between real devices. Expect rough edges, and please report them.
-
-"Airoid" is a working name and may change.
-
 ## Features
 
 ### Calls
@@ -78,7 +73,7 @@ brew install android-platform-tools scrcpy
 ## Install
 
 Download both apps from the [website](https://amithvik1.github.io/airoid/) or the
-[latest release](https://github.com/amithvik1/airoid/releases/latest). The Mac build is for Apple silicon and is not notarised: after opening it once,
+[latest release](https://github.com/amithvik1/airoid/releases/latest). On the Mac, open the DMG and drag Airoid to Applications. The build is for Apple silicon and is not notarised: after opening it once,
 choose **Open Anyway** in System Settings > Privacy & Security.
 
 ### Build from source

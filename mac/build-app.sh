@@ -1,6 +1,6 @@
 #!/bin/sh
 # Builds mac/build/Airoid.app (ad-hoc signed). `sh mac/build-app.sh open` also launches it;
-# `install` moves it to /Applications and launches it from there.
+# `install` moves it to /Applications and launches it from there; `dmg` packs it into build/Airoid-mac.dmg.
 set -e
 cd "$(dirname "$0")"
 swift build -c release
@@ -17,6 +17,13 @@ cp ../spike/calltest/build/calltest.jar "$app/Contents/Resources/"
 cp "$(swift build -c release --show-bin-path)/Airoid" "$app/Contents/MacOS/"
 codesign -f -s - "$app"
 if [ "$1" = open ]; then open "$app"; fi
+if [ "$1" = dmg ]; then
+    rm -rf build/dmg && mkdir build/dmg
+    cp -R "$app" build/dmg/
+    ln -s /Applications build/dmg/Applications  # to drag the app onto
+    hdiutil create -quiet -ov -volname Airoid -srcfolder build/dmg -format UDZO build/Airoid-mac.dmg
+    rm -rf build/dmg
+fi
 if [ "$1" = install ]; then
     rm -rf /Applications/Airoid.app
     mv "$app" /Applications/

@@ -184,7 +184,7 @@ One repo, rooted here: `mac/` and `android/` (create when first needed).
 ## Releases
 
 Website: `index.html` and `site/` at the root (GitHub Pages, `main`). Its download links and stable asset names
-`Airoid-mac.zip` and `Airoid-android.apk` go to the latest release. The APK is signed with `~/.android/airoid-release.jks`
+`Airoid-mac.dmg` (`sh mac/build-app.sh dmg`) and `Airoid-android.apk` go to the latest release. The APK is signed with `~/.android/airoid-release.jks`
 (outside the repo; losing it means nobody can update). Bump `versionName`, `versionCode` and `Info.plist` together.
 
 ## Commands
