@@ -439,6 +439,9 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
                        number: String((message["number"] ?? "").prefix(40)))
         switch message["state"] {
         case "ringing":
+            // Call waiting: the banner, the sound and the mute stay with the call in progress.
+            if call?.answered != nil { return }
+            if call == nil { answeredHere = false }  // left over if the phone dropped off during a call
             call = new
             // The number can arrive in a second report.
             if current == nil { current = Recent(name: new.name, number: new.number, kind: .missed) }

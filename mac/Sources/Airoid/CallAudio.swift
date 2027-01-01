@@ -156,7 +156,9 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         process.terminationHandler = { [queue, onLive, weak self] _ in
             onLive(false)
             queue.async { [weak self] in
-                if self?.stopped == false { self?.onProblem("Call sound stopped. It stays on the phone.") }
+                guard let self, !stopped else { return }
+                stop()  // nothing is sent any more: the Mac's mic must not stay open
+                onProblem("Call sound stopped. It stays on the phone.")
             }
         }
 

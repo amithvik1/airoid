@@ -322,3 +322,49 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     while got.withLock({ $0.count < 2 }) { try await Task.sleep(for: .milliseconds(20)) }
     #expect(got.withLock { $0 } == [300_000, nil])
 }
+
+@Test(.timeLimit(.minutes(1))) func aSecondRingLeavesTheLiveCallAlone() async throws {
+    let (server, box) = try await start(folder())
+    defer { server.stop() }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: try #require(query.first { $0.name == "fp" }?.value))
+    let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
+
+    func report(_ state: String, _ number: String = "") async throws {
+        try await socket.send(.string(#"{"type":"call","state":"\#(state)","number":"\#(number)"}"#))
+    }
+    func until(_ done: (Server.State) -> Bool) async throws {
+        while !done(box.state) { try await Task.sleep(for: .milliseconds(20)) }
+    }
+    _ = try await socket.receive()  // the request for contacts
+    try await report("ringing", "111")
+    try await until { $0.call != nil }
+    server.answer()
+    _ = try await socket.receive()
+    try await report("active", "111")
+    try await until { $0.call?.answered != nil }
+    try await report("ringing", "222")  // call waiting
+    try await report("active", "222")   // declined
+    try await report("idle")
+    try await until { $0.call == nil }
+    #expect(box.state.recents.map(\.number) == ["111"])
+
+    // The phone drops off during a call answered here: the next one, answered on the phone, stays there.
+    try await report("ringing", "333")
+    try await until { $0.call != nil }
+    server.answer()
+    _ = try await socket.receive()
+    socket.cancel(with: .goingAway, reason: nil)
+    try await until { !$0.connected }
+    let session = URLSession(configuration: .ephemeral, delegate: phone, delegateQueue: nil)
+    let again = session.webSocketTask(with: URL(string: "wss://localhost:\(box.state.port)/")!)
+    again.resume()
+    try await again.send(.string(#"{"type":"hello"}"#))
+    try await until { $0.connected }
+    try await again.send(.string(#"{"type":"call","state":"ringing"}"#))
+    try await until { $0.call != nil }
+    try await again.send(.string(#"{"type":"call","state":"active"}"#))
+    try await until { $0.call == nil || $0.call?.answered != nil }
+    #expect(box.state.call == nil)
+}

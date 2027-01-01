@@ -48,6 +48,9 @@ final class Model {
             MainActor.assumeIsolated { self?.followAddons() }
         }
         Task { followAddons() }
+        NotificationCenter.default.addObserver(forName: NSApplication.willTerminateNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.mirroring.stopAll() }
+        }
         AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
         UNUserNotificationCenter.current().delegate = banners
         Banners.register()
@@ -82,6 +85,7 @@ final class Model {
             }) { [weak self] state in
                 Task { @MainActor in
                     guard let self else { return }
+                    if self.state.connected && !state.connected { self.mirroring.stopAll() }
                     self.state = state
                     self.followCall()
                     self.popup.update(self)
@@ -105,6 +109,9 @@ final class Model {
     private func followAddons() {
         hotKey?.enable(UserDefaults.standard.bool(forKey: Addon.clipboardHistory.key))
         ring.show(UserDefaults.standard.bool(forKey: Addon.ring.key), self)
+        if !UserDefaults.standard.bool(forKey: Addon.camera.key) {
+            for feed in Feed.allCases { mirroring.stop(feed.rawValue) }
+        }
     }
 
     /// The history as a menu under the pointer.
@@ -246,6 +253,7 @@ final class Model {
 
     func pairNewPhone() {
         notes = []
+        mirroring.stopAll()
         server?.pairNewPhone()
     }
     func dial(_ number: String, name: String = "") { server?.dial(number, name: name) }

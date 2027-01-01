@@ -9,7 +9,12 @@ final class Mirror {
     private var starting: Set<String> = []
 
     func running(_ key: String) -> Bool { processes[key]?.isRunning ?? false }
-    func stop(_ key: String) { processes.removeValue(forKey: key)?.terminate() }
+    func stop(_ key: String) {
+        starting.remove(key)  // one still looking for the phone must not start after all
+        processes.removeValue(forKey: key)?.terminate()
+    }
+    /// scrcpy outlives Airoid and the link unless told: its camera and mic must not.
+    func stopAll() { Set(processes.keys).union(starting).forEach(stop) }
     var ended: () -> Void = {}
 
     /// The phone's screen, `app` on a new screen of its own, or whatever `extra` asks scrcpy for.
@@ -26,7 +31,7 @@ final class Mirror {
         Task {
             // Off the main thread: the first adb command can take seconds to answer.
             let listing = await Task.detached { Self.devices(adb) }.value
-            starting.remove(app)
+            guard starting.remove(app) != nil else { return }
             guard let serial = adbSerial(in: listing, model: model) else {
                 return fail("Connect the phone with USB or wireless debugging.")
             }
