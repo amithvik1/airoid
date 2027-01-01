@@ -209,6 +209,7 @@ class MacLink private constructor(private val context: Context) {
                     }
                     if (reply.optString("type") != "ok") return@post onCommand(reply)
                     main.removeCallbacks(retry)
+                    guessing = false  // it answered: discovery must not replace this link
                     prefs.edit().remove("token").putString("name", reply.optString("name").take(60))
                         .apply { if (!host.isLoopbackAddress) putString("host", host.hostAddress) }.putInt("port", port).apply()
                     call?.let { webSocket.send(it) }
@@ -235,8 +236,8 @@ class MacLink private constructor(private val context: Context) {
             // Without the Mac the phone's own mic must work again.
             onCommand(JSONObject().put("type", "mute"))
             show(R.string.looking)
-            main.removeCallbacks(retry)
-            main.postDelayed(retry, 3_000)
+            // One already waiting keeps its longer delay, or a Mac that is away is tried every few seconds.
+            if (!main.hasCallbacks(retry)) main.postDelayed(retry, wait)
             if (cable) connect(InetAddress.getByName("127.0.0.1"), prefs.getInt("port", 47653))
             next()
         }
