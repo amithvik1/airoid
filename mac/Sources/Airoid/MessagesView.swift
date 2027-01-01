@@ -8,8 +8,8 @@ struct MessagesView: View {
     @State private var search = ""
     @State private var draft = ""
     @AppStorage("messagesTab") private var tab = "sms"
-    @AppStorage(ChatSite.google.key) private var google = false
-    @AppStorage(ChatSite.whatsapp.key) private var whatsapp = false
+    @AppStorage(Addon.google.key) private var google = false
+    @AppStorage(Addon.whatsapp.key) private var whatsapp = false
 
     var body: some View {
         let added = ChatSite.allCases.filter { $0 == .google ? google : whatsapp }

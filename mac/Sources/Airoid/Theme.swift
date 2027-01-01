@@ -7,7 +7,7 @@ import SwiftUI
 final class Look {
     static let shared = Look()
     static let presets: [(name: String, color: Int)] = [
-        ("Lime", 0xC5E384), ("Mint", 0x9ED4C3), ("Sage", 0xAFC8A4), ("Sky", 0xA9C8E8), ("Lavender", 0xBFB3E3),
+        ("Lime", 0xB0E298), ("Mint", 0x9ED4C3), ("Sage", 0xAFC8A4), ("Sky", 0xA9C8E8), ("Lavender", 0xBFB3E3),
         ("Rose", 0xE8B4C0), ("Peach", 0xEFC3A4),
     ]
 

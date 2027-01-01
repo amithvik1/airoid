@@ -118,6 +118,12 @@ Messages and again on changes, never saved. `READ_SMS` is opt-in from the phone'
 Sending from the Mac needs its own switch (`Share.REPLIES`, off by default, `SEND_SMS`). **Never send texts from the owner's phone to test.**
 Google Messages and WhatsApp are optional add-ons (Settings, off by default): their own web apps in `WebChat.swift`.
 
+**Add-ons** (`Addons.swift`, all off until switched on in Mac Settings): Photos and Phone files (`Browse.kt`; each also has a
+phone switch and permission: media images, all-files access; paths are kept inside shared storage), Clipboard history (pins in
+UserDefaults), automatic Mac -> phone clipboard (skips pasteboard entries marked concealed), Google Messages, WhatsApp.
+New extras belong here. Pictures copy both ways through the file transfer (`"clip"`), links open on the other side
+(`"open"`, http and https only), folders go Mac -> phone as a zip.
+
 **Quiet:** "Pause notifications" on the Mac, and (on by default) no banners while the phone is on Do Not Disturb
 (`"dnd"` in the phone status message). Home still lists them; calls still ring.
 

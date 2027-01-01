@@ -2,9 +2,9 @@
 <vector xmlns:android="http://schemas.android.com/apk/res/android"
     android:width="108dp" android:height="108dp" android:viewportWidth="108" android:viewportHeight="108">
     <group android:scaleX="0.09" android:scaleY="0.09" android:translateX="7.92" android:translateY="7.92">
-        <path android:strokeColor="#C5E384" android:strokeWidth="46" android:strokeLineCap="round"
+        <path android:strokeColor="#B0E298" android:strokeWidth="46" android:strokeLineCap="round"
             android:pathData="M312,478V547 M412,415V609 M512,360V665 M612,415V609 M712,478V547"></path>
-        <path android:strokeColor="#C5E384" android:strokeWidth="36" android:strokeLineCap="round"
+        <path android:strokeColor="#B0E298" android:strokeWidth="36" android:strokeLineCap="round"
             android:pathData="M656,240C727,278 780,343 804,418 M220,606C244,682 297,745 369,783"></path>
     </group>
 </vector>

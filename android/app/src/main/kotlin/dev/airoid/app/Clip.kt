@@ -32,21 +32,29 @@ class ClipActivity : Activity() {
         }
         val given = intent.getCharSequenceExtra(Intent.EXTRA_PROCESS_TEXT) ?: intent.getCharSequenceExtra(Intent.EXTRA_TEXT)
         val clip = if (given != null) null else getSystemService(ClipboardManager::class.java).primaryClip
+        val item = clip?.takeIf { it.description.hasMimeType("image/*") }?.getItemAt(0)?.uri
+        if (item != null) {
+            CallService.start(this)
+            Files.send(this, listOf(item), clip = true) // reads it now, while this window may
+            return finish()
+        }
         val text = clipText(given ?: clip?.takeIf { it.description.hasMimeType("text/*") }?.getItemAt(0)?.coerceToText(this))
         if (text == null) toast(applicationContext, R.string.clip_empty)
         else {
             CallService.start(this)
-            send(applicationContext, text, 50)
+            // "Open on Mac" in the share sheet is this screen under another name.
+            val link = text.trim().takeIf { intent.component?.className?.endsWith("OpenOnMac") == true && webAddress(it) }
+            send(applicationContext, if (link == null) JSONObject().put("type", "clipboard").put("text", text)
+                else JSONObject().put("type", "open").put("url", link), 50)
         }
         finish()
     }
 
     /** The link may still be coming up: try for 5 seconds. */
-    private fun send(context: Context, text: String, tries: Int) {
-        val message = JSONObject().put("type", "clipboard").put("text", text).toString()
+    private fun send(context: Context, message: JSONObject, tries: Int) {
         when {
-            MacLink.get(context).pipe()?.send(message) == true -> toast(context, R.string.clip_sent)
-            tries > 0 -> Handler(Looper.getMainLooper()).postDelayed({ send(context, text, tries - 1) }, 100)
+            MacLink.get(context).pipe()?.send(message.toString()) == true -> toast(context, R.string.clip_sent)
+            tries > 0 -> Handler(Looper.getMainLooper()).postDelayed({ send(context, message, tries - 1) }, 100)
             else -> toast(context, R.string.file_no_mac)
         }
     }

@@ -63,6 +63,18 @@ class TextingTest {
     }
 }
 
+class BrowseTest {
+    @Test fun nothingOutsideTheStorageIsServed() {
+        val root = java.io.File("/tmp/phone")
+        assertEquals("b", inside(root, "a/b")?.name)
+        assertNull(inside(root, "../etc"))
+        assertNull(inside(root, "a/../../phone2"))
+        assertEquals(true, webAddress("https://example.com/a?b=1"))
+        assertEquals(false, webAddress("file:///etc/passwd"))
+        assertEquals(false, webAddress("intent://x#Intent;end"))
+    }
+}
+
 class ShareTest {
     @Test fun appsAreLeftOutOrPickedOut() {
         assertTrue(appShown("chat", onlyChosen = false, chosen = emptySet()))

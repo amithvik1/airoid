@@ -4,6 +4,7 @@ import android.Manifest
 import android.app.Notification
 import android.app.NotificationChannel
 import android.app.NotificationManager
+import android.app.PendingIntent
 import android.app.Service
 import android.content.Context
 import android.widget.Toast
@@ -114,7 +115,12 @@ class CallService : Service() {
         try {
             when (type) {
                 "answer" -> telecom.acceptRingingCall()
-                "clipboard" -> copy(message.optString("text"))
+                "clipboard" -> copy(message.optString("text"), message.optString("quiet") == "1")
+                "open" -> offer(message.optString("url"))
+                "photos" -> Browse.photos(this, message.optString("offset").toIntOrNull() ?: 0)
+                "photo-get" -> Browse.sendPhoto(this, message.optString("id"))
+                "dir" -> Browse.folder(this, message.optString("path"))
+                "file-get" -> Browse.sendFile(this, message.optString("path"))
                 "notification-reply" -> NotificationMirror.reply(this, message.optString("key"), message.optString("text"))
                 "notification-clear" -> NotificationMirror.clear(message.optString("key"))
                 "end" -> telecom.endCall()
@@ -141,10 +147,22 @@ class CallService : Service() {
     }
 
     // Any app may write the clipboard from the background; only reading it is restricted.
-    private fun copy(text: String) {
+    private fun copy(text: String, quiet: Boolean) {
         if (text.isEmpty()) return
         getSystemService(ClipboardManager::class.java).setPrimaryClip(ClipData.newPlainText(getString(R.string.app_name), text))
-        Toast.makeText(this, R.string.clip_received, Toast.LENGTH_SHORT).show()
+        if (!quiet) Toast.makeText(this, R.string.clip_received, Toast.LENGTH_SHORT).show()
+    }
+
+    // Android lets nothing open a page from the background, so it is offered in a notification.
+    private fun offer(url: String) {
+        if (!webAddress(url)) return
+        val notices = getSystemService(NotificationManager::class.java)
+        notices.createNotificationChannel(NotificationChannel("open", getString(R.string.open_link), NotificationManager.IMPORTANCE_HIGH))
+        val open = PendingIntent.getActivity(this, 0, Intent(Intent.ACTION_VIEW, Uri.parse(url)),
+            PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+        notices.notify(3, Notification.Builder(this, "open").setSmallIcon(R.drawable.ic_launcher_foreground)
+            .setContentTitle(getString(R.string.open_link)).setContentText(url)
+            .setContentIntent(open).setAutoCancel(true).build())
     }
 
     // Android repeats this for every small change; the Mac only needs new figures.

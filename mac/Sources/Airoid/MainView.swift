@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Section: String, CaseIterable {
-    case home = "Home", keypad = "Keypad", recents = "Recents", contacts = "Contacts", messages = "Messages", files = "Files", apps = "Apps", settings = "Settings"
+    case home = "Home", keypad = "Keypad", recents = "Recents", contacts = "Contacts", messages = "Messages", files = "Files", apps = "Apps", photos = "Photos", phoneFiles = "Phone files", clipboard = "Clipboard", settings = "Settings"
 
     var symbol: String {
         switch self {
@@ -16,6 +16,9 @@ enum Section: String, CaseIterable {
         case .messages: "message"
         case .files: "arrow.up.arrow.down"
         case .apps: "square.grid.3x3"
+        case .photos: "photo"
+        case .phoneFiles: "folder"
+        case .clipboard: "list.clipboard"
         case .settings: "gearshape"
         }
     }
@@ -26,6 +29,22 @@ struct MainView: View {
     @State private var number = ""
     @State private var person: Server.Contact?  // whose card is open over the list
     @State private var dropping = false
+    @AppStorage(Addon.photos.key) private var photos = false
+    @AppStorage(Addon.phoneFiles.key) private var phoneFiles = false
+    @AppStorage(Addon.clipboardHistory.key) private var history = false
+
+    /// Everything but Settings, which has its own place, and add-ons that are off.
+    private var pages: [Section] {
+        Section.allCases.filter {
+            switch $0 {
+            case .settings: false
+            case .photos: photos
+            case .phoneFiles: phoneFiles
+            case .clipboard: history
+            default: true
+            }
+        }
+    }
 
     var body: some View {
         Group {
@@ -64,7 +83,7 @@ struct MainView: View {
 
     private var rail: some View {
         VStack(alignment: .leading, spacing: 2) {
-            ForEach(Section.allCases.dropLast(), id: \.self) { item($0) }
+            ForEach(pages, id: \.self) { item($0) }
             Rectangle().fill(Color.line).frame(height: 1).padding(.vertical, 8)
             Group {
                 action("Mirror screen", "rectangle.on.rectangle") { model.mirror() }
@@ -148,6 +167,9 @@ struct MainView: View {
             case .messages: MessagesView(model: model)
             case .files: FilesView(model: model)
             case .apps: AppsView(model: model)
+            case .photos: PhotosView(model: model)
+            case .phoneFiles: PhoneFilesView(model: model)
+            case .clipboard: ClipboardView(model: model)
             case .settings: SettingsView(model: model)
             }
         }
@@ -193,8 +215,6 @@ struct SettingsView: View {
     let model: Model
     @AppStorage(Ringtone.key) private var ringtone = Ringtone.standard
     @State private var preview: NSSound?
-    @AppStorage(ChatSite.google.key) private var google = false
-    @AppStorage(ChatSite.whatsapp.key) private var whatsapp = false
 
     var body: some View {
         Page("Settings") {
@@ -255,27 +275,15 @@ struct SettingsView: View {
         VStack(alignment: .leading, spacing: 8) {
             Text("Add-ons").font(.system(size: 13, weight: .semibold)).foregroundStyle(Color.muted)
             VStack(spacing: 0) {
-                addon(.google, $google)
-                Rectangle().fill(Color.line).frame(height: 1)
-                addon(.whatsapp, $whatsapp)
+                ForEach(Addon.allCases, id: \.self) { addon in
+                    AddonRow(addon: addon)
+                    if addon != Addon.allCases.last { Rectangle().fill(Color.line).frame(height: 1) }
+                }
             }
             .padding(.horizontal, 14)
             .modifier(Panel())
-            Text("Their own web apps, shown as tabs in Messages. Each asks you to sign in or scan its code.")
-                .font(.system(size: 11)).foregroundStyle(Color.muted)
         }
         .padding(.horizontal, 24).padding(.vertical, 16)
-    }
-
-    private func addon(_ site: ChatSite, _ on: Binding<Bool>) -> some View {
-        HStack {
-            Text(site.title)
-            Spacer()
-            Toggle(site.title, isOn: on).toggleStyle(.switch).labelsHidden().controlSize(.small)
-        }
-        .font(.system(size: 13))
-        .padding(.vertical, 10)
-        .onChange(of: on.wrappedValue) { if !on.wrappedValue { WebChat.close(site) } }
     }
 
     private var accents: some View {
@@ -316,6 +324,31 @@ struct SettingsView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
         if panel.runModal() == .OK, let url = panel.url { ringtone = url.path }
+    }
+}
+
+private struct AddonRow: View {
+    let addon: Addon
+    @AppStorage private var on: Bool
+
+    init(addon: Addon) {
+        self.addon = addon
+        _on = AppStorage(wrappedValue: false, addon.key)
+    }
+
+    var body: some View {
+        HStack(spacing: 12) {
+            VStack(alignment: .leading, spacing: 2) {
+                Text(addon.title).font(.system(size: 13))
+                Text(addon.detail).font(.system(size: 11)).foregroundStyle(Color.muted).fixedSize(horizontal: false, vertical: true)
+            }
+            Spacer()
+            Toggle(addon.title, isOn: $on).toggleStyle(.switch).labelsHidden().controlSize(.small)
+        }
+        .padding(.vertical, 9)
+        .onChange(of: on) {
+            if !on, let site = ChatSite(rawValue: addon.rawValue) { WebChat.close(site) }
+        }
     }
 }
 

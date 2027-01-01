@@ -46,17 +46,21 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
     private let send: Send
     private let changed: () -> Void
     private var outbox: [(id: String, url: URL)] = []
+    private var clips: Set<String> = []  // ids of pictures that are for the clipboard, either way
+    private let clipped: (URL) -> Void
     private var sending: (id: String, handle: FileHandle)?
     private var receiving: [String: (handle: FileHandle, part: URL)] = [:]
 
-    init(folder: URL, queue: DispatchQueue, send: @escaping Send, changed: @escaping () -> Void) {
+    init(folder: URL, queue: DispatchQueue, send: @escaping Send, changed: @escaping () -> Void,
+         clipped: @escaping (URL) -> Void = { _ in }) {
+        self.clipped = clipped
         self.folder = folder
         self.queue = queue
         self.send = send
         self.changed = changed
     }
 
-    func send(_ files: [URL]) {
+    func send(_ files: [URL], clip: Bool = false) {
         for url in files {
             let values = try? url.resourceValues(forKeys: [.isRegularFileKey, .fileSizeKey])
             let regular = values?.isRegularFile == true
@@ -66,6 +70,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
             if !regular || transfer.size > Self.largest { transfer.state = .failed }  // folders, among others
             add(transfer)
             if transfer.state == .waiting { outbox.append((transfer.id, url)) }
+            if clip { clips.insert(transfer.id) }
         }
         changed()
         next()
@@ -99,7 +104,8 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
         guard sending == nil, !outbox.isEmpty else { return }
         let (id, url) = outbox.removeFirst()
         guard let transfer = transfers.first(where: { $0.id == id }), let handle = try? FileHandle(forReadingFrom: url),
-              send(["type": "file", "id": id, "name": transfer.name, "size": String(transfer.size)], nil)
+              send(["type": "file", "id": id, "name": transfer.name, "size": String(transfer.size),
+                    "clip": clips.contains(id) ? "1" : "0"], nil)
         else {
             fail(id)
             return next()
@@ -155,6 +161,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
         guard FileManager.default.createFile(atPath: part.path, contents: nil),
               let handle = try? FileHandle(forWritingTo: part) else { return reject(id) }
         receiving[id] = (handle, part)
+        if message["clip"] == "1" { clips.insert(id) }
         changed()
     }
 
@@ -170,7 +177,10 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
     private func finish(_ id: String) {
         guard let open = receiving[id], let transfer = transfers.first(where: { $0.id == id }) else { return }
         guard transfer.done == transfer.size, (try? open.handle.close()) != nil else { return reject(id) }
-        var destination = unused(transfer.name)
+        // A picture for the clipboard does not belong in Downloads.
+        var destination = clips.contains(id)
+            ? FileManager.default.temporaryDirectory.appending(path: "clip-\(UUID().uuidString)-\(transfer.name)")
+            : unused(transfer.name)
         guard (try? FileManager.default.moveItem(at: open.part, to: destination)) != nil else { return reject(id) }
         // Marked as downloaded, so macOS checks a received app before running it.
         var values = URLResourceValues()
@@ -179,6 +189,7 @@ final class FileShare: @unchecked Sendable {  // all state lives on the server's
         receiving[id] = nil
         update(id) { $0.state = .finished; $0.url = destination; $0.name = destination.lastPathComponent }
         _ = send(["type": "file-done", "id": id], nil)
+        if clips.contains(id) { clipped(destination) }
         changed()
     }
 

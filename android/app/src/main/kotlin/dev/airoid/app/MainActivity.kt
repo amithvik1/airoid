@@ -15,6 +15,7 @@ import android.graphics.Typeface
 import android.net.Uri
 import android.os.Build
 import android.os.Bundle
+import android.os.Environment
 import android.os.PowerManager
 import android.provider.Settings
 import android.view.Gravity
@@ -201,6 +202,16 @@ class MainActivity : Activity() {
                 startActivity(Intent(this@MainActivity, NotificationAppsActivity::class.java))
             } else null,
         ).toTypedArray())
+        val photos = Share.on(context, Share.PHOTOS) && granted(Browse.photoPermission)
+        val storage = Share.on(context, Share.STORAGE) && Environment.isExternalStorageManager()
+        group(R.string.group_addons,
+            toggle(R.drawable.ic_screen, R.string.photos, R.string.photos_detail, photos, Share.PHOTOS) {
+                if (!granted(Browse.photoPermission)) requestPermissions(arrayOf(Browse.photoPermission), 7)
+            },
+            toggle(R.drawable.ic_send_file, R.string.storage, R.string.storage_detail, storage, Share.STORAGE) {
+                if (!Environment.isExternalStorageManager()) startActivity(
+                    Intent(Settings.ACTION_MANAGE_APP_ALL_FILES_ACCESS_PERMISSION, Uri.parse("package:$packageName")))
+            })
         group(R.string.group_setup, *listOfNotNull(
             Entry(R.drawable.ic_theme, R.string.theme, R.string.theme_detail) {
                 startActivity(Intent(this@MainActivity, ThemeActivity::class.java))
@@ -301,6 +312,10 @@ class MainActivity : Activity() {
 
     // Asks for one thing after the other; a refusal stops there and the row stays.
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == 7) { // photos
+            if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) openAppSettings()
+            return
+        }
         if (requestCode in 4..6) {
             // Refused, or blocked for a sideloaded app: only the settings page can allow it then.
             if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) openAppSettings()

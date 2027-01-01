@@ -22,6 +22,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var textsAllowed: Bool?  // nil until the phone has answered
         public var canText = false  // the phone will send texts typed here
         public var quiet = false    // the phone is on Do Not Disturb
+        public var browse = Browse()  // the Photos and Phone files add-ons
         public var apps: [PhoneApp] = []  // what the phone can open, by name
         public init() {}
     }
@@ -37,6 +38,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private let identity: Identity
     private let onChange: @Sendable (State) -> Void
     private let onClipboard: @Sendable (String) -> Void  // text the phone's user sent over
+    private let onImage: @Sendable (URL) -> Void         // a picture copied on the phone
+    private let onLink: @Sendable (URL) -> Void          // "Open on Mac"
     private var pairing: Pairing
     private var listener: NWListener?
     private var connections: [ObjectIdentifier: NWConnection] = [:]
@@ -56,12 +59,13 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         guard let self, let phone = self.phone else { return false }
         self.send(message, on: phone, done: done)
         return true
-    }, changed: { [weak self] in self?.publish() })
+    }, changed: { [weak self] in self?.publish() }, clipped: { [weak self] in self?.onImage($0) })
     private var dialProblem: String?
     private var texts: [Sms] = []
     private var textsAllowed: Bool?
     private var apps: [PhoneApp] = []
     private var canText = false
+    private var browse = Browse()
     private var phoneQuiet = false
     private var dialling: UUID?  // a dial the phone has not confirmed yet
     private let addressFile: URL  // the phone's last IP address
@@ -91,12 +95,16 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public init(folder: URL, downloads: URL = .downloadsDirectory,
                 power: @escaping @Sendable () -> [String: String]? = { macPower() },
                 onClipboard: @escaping @Sendable (String) -> Void = { _ in },
+                onImage: @escaping @Sendable (URL) -> Void = { _ in },
+                onLink: @escaping @Sendable (URL) -> Void = { _ in },
                 onNotification: @escaping @Sendable (Note) -> Void = { _ in },
                 onVideo: @escaping @Sendable (Data?) -> Void = { _ in },
                 onChange: @escaping @Sendable (State) -> Void) throws {
         self.power = power
         self.onVideo = onVideo
         self.onClipboard = onClipboard
+        self.onImage = onImage
+        self.onLink = onLink
         self.onNotification = onNotification
         self.downloads = downloads
         identity = try Identity.loadOrCreate(in: folder)
@@ -201,6 +209,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.textsAllowed = nil
             self.apps = []
             self.canText = false
+            self.browse = Browse()
             self.phoneQuiet = false
             self.setContacts()
             try? FileManager.default.removeItem(at: self.addressFile)
@@ -264,9 +273,25 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
-    public func sendClipboard(_ text: String) {
+    /// `quiet`: sent by the automatic sync, so the phone does not announce it.
+    public func sendClipboard(_ text: String, quiet: Bool = false) {
         queue.async {
-            if let phone = self.phone { self.send(["type": "clipboard", "text": text], on: phone) }
+            if let phone = self.phone {
+                self.send(quiet ? ["type": "clipboard", "text": text, "quiet": "1"] : ["type": "clipboard", "text": text], on: phone)
+            }
+        }
+    }
+
+    /// Offers to open a web address on the phone.
+    public func openOnPhone(_ url: URL) { ask(["type": "open", "url": url.absoluteString]) }
+    public func requestPhotos(offset: Int = 0) { ask(["type": "photos", "offset": String(offset)]) }
+    public func fetchPhoto(_ id: String) { ask(["type": "photo-get", "id": id]) }
+    public func requestFolder(_ path: String) { ask(["type": "dir", "path": path]) }
+    public func fetchFile(_ path: String) { ask(["type": "file-get", "path": path]) }
+
+    private func ask(_ message: [String: String]) {
+        queue.async {
+            if let phone = self.phone { self.send(message, on: phone) }
         }
     }
 
@@ -294,8 +319,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private func name(of number: String) -> String { names[Self.numberKey(number)] ?? "" }
 
     /// Sends files to the phone's Downloads.
-    public func send(files urls: [URL]) {
-        queue.async { self.files.send(urls) }
+    public func send(files urls: [URL], toClipboard: Bool = false) {
+        queue.async { self.files.send(urls, clip: toClipboard) }
     }
 
     public func clearTransfers() {
@@ -355,6 +380,13 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         if message["type"] == "mirror-end" { return onVideo(nil) }
         if message["type"] == "sms" { return add(texts: message) }
         if message["type"] == "apps" { return add(apps: message) }
+        if message["type"] == "photos" { browse.take(photos: message); return publish() }
+        if message["type"] == "dir" { browse.take(folder: message); return publish() }
+        if message["type"] == "open" {
+            // Only web addresses: the phone must not be able to open anything else here.
+            if let url = URL(string: message["url"] ?? ""), ["http", "https"].contains(url.scheme) { onLink(url) }
+            return
+        }
         if message["type"] == "clipboard" {
             if let text = message["text"], !text.isEmpty { onClipboard(text) }
             return
@@ -478,6 +510,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.textsAllowed = nil
             self.apps = []
             self.canText = false
+            self.browse = Browse()
             self.phoneQuiet = false
             self.files.disconnected()  // half a file does not carry over to a new connection
             self.phone = connection
@@ -542,6 +575,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         state.textsAllowed = textsAllowed
         state.apps = apps
         state.canText = canText
+        state.browse = browse
         state.quiet = phoneQuiet
         onChange(state)
     }

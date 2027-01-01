@@ -12,6 +12,10 @@ fun textToSend(number: String, text: String): Pair<String, String>? {
     return if (text.isBlank() || text.length > 1_000) null else to to text
 }
 
+/** A web address and nothing else, which is all either side opens for the other. */
+fun webAddress(text: String): Boolean =
+    text.length <= 2_000 && text.matches(Regex("""https?://\S+""", RegexOption.IGNORE_CASE))
+
 /** The one dial pad key in `digit`, or null. */
 fun toneKey(digit: String): Char? = digit.singleOrNull()?.takeIf { it in "0123456789*#" }
 

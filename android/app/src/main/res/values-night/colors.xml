@@ -4,7 +4,7 @@
     <color name="line">#282B2F</color>
     <color name="text">#F2F4F5</color>
     <color name="muted">#8B9299</color>
-    <color name="accent">#C5E384</color>
-    <color name="on_accent">#272D1A</color>
-    <color name="tonal">#252922</color>
+    <color name="accent">#B0E298</color>
+    <color name="on_accent">#22301C</color>
+    <color name="tonal">#242A22</color>
 </resources>

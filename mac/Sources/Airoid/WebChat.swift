@@ -6,7 +6,6 @@ import WebKit
 enum ChatSite: String, CaseIterable {
     case google, whatsapp
 
-    var key: String { "addon." + rawValue }  // whether its owner switched it on
     var title: String { self == .google ? "Google Messages" : "WhatsApp" }
     var url: URL { URL(string: self == .google ? "https://messages.google.com/web" : "https://web.whatsapp.com")! }
 }

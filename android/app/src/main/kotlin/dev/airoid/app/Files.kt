@@ -1,5 +1,9 @@
 package dev.airoid.app
 
+import android.content.ClipData
+import android.content.ClipboardManager
+import androidx.core.content.FileProvider
+import java.io.File
 import android.content.ContentValues
 import android.content.Context
 import android.net.Uri
@@ -22,7 +26,9 @@ object Files {
     private const val PIECE = 32 * 1024
     private const val MOST_QUEUED = 512 * 1024L // more would hold up call messages
 
-    private class Incoming(val uri: Uri, val out: OutputStream, val name: String, val size: Long, var done: Long = 0)
+    /** `clip`: a picture for the clipboard, kept in the cache instead of Downloads. */
+    private class Incoming(val uri: Uri, val out: OutputStream, val name: String, val size: Long,
+        val clip: Boolean = false, var done: Long = 0)
 
     private val main = Handler(Looper.getMainLooper())
     private val receiver = Executors.newSingleThreadExecutor()
@@ -61,10 +67,14 @@ object Files {
                     "file-end" -> incoming[id]?.let {
                         check(it.done == it.size) { "incomplete" }
                         it.out.close()
-                        app.contentResolver.update(it.uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
+                        if (!it.clip) app.contentResolver.update(it.uri, ContentValues().apply { put(MediaStore.Downloads.IS_PENDING, 0) }, null, null)
                         incoming.remove(id)
                         reply(app, "file-done", id)
-                        toast(app, app.getString(R.string.file_received, it.name))
+                        if (it.clip) main.post {
+                            app.getSystemService(ClipboardManager::class.java)
+                                .setPrimaryClip(ClipData.newUri(app.contentResolver, it.name, it.uri))
+                        }
+                        toast(app, if (it.clip) app.getString(R.string.clip_received) else app.getString(R.string.file_received, it.name))
                     }
                     "file-failed" -> discard(app, id)
                 }
@@ -78,6 +88,14 @@ object Files {
 
     private fun begin(context: Context, id: String, message: JSONObject) {
         val name = safeName(message.optString("name"))
+        if (message.optString("clip") == "1") {
+            // One at a time is all a clipboard holds.
+            val folder = File(context.cacheDir, "clip").apply { deleteRecursively(); mkdirs() }
+            val file = File(folder, name)
+            val uri = FileProvider.getUriForFile(context, "${context.packageName}.files", file)
+            incoming[id] = Incoming(uri, file.outputStream(), name, message.getString("size").toLong(), clip = true)
+            return
+        }
         val values = ContentValues().apply {
             put(MediaStore.Downloads.DISPLAY_NAME, name) // Android renames rather than overwrites
             put(MediaStore.Downloads.RELATIVE_PATH, "${Environment.DIRECTORY_DOWNLOADS}/Airoid")
@@ -102,13 +120,23 @@ object Files {
     }
 
     /** Sends to the Mac's Downloads. Opens the files now: the permission to read them may not last. */
-    fun send(context: Context, uris: List<Uri>) {
+    /** A file from the phone's storage, which the caller has checked may go. */
+    fun send(context: Context, file: File) {
+        val app = context.applicationContext
+        sender.execute {
+            val stream = runCatching { file.inputStream() }.getOrNull()
+            if (stream == null) toast(app, app.getString(R.string.file_unreadable))
+            else push(app, safeName(file.name), file.length(), stream)
+        }
+    }
+
+    fun send(context: Context, uris: List<Uri>, clip: Boolean = false) {
         val app = context.applicationContext
         // Only content other apps hand over, never a path to this app's own files.
         for (uri in uris.filter { it.scheme == "content" }) {
             val opened = runCatching { open(app, uri) }.getOrNull()
             if (opened == null) toast(app, app.getString(R.string.file_unreadable))
-            else sender.execute { push(app, opened.first, opened.second, opened.third) }
+            else sender.execute { push(app, opened.first, opened.second, opened.third, clip) }
         }
     }
 
@@ -126,7 +154,7 @@ object Files {
         return Triple(safeName(name), size, context.contentResolver.openInputStream(uri)!!)
     }
 
-    private fun push(context: Context, name: String, size: Long, stream: InputStream): Unit = stream.use {
+    private fun push(context: Context, name: String, size: Long, stream: InputStream, clip: Boolean = false): Unit = stream.use {
         val link = MacLink.get(context)
         // Just opened from another app's share menu: the link may still be coming up.
         var tries = 0
@@ -138,7 +166,7 @@ object Files {
         sent[id] = name
         toast(context, context.getString(R.string.file_sending, name))
         val ok = runCatching {
-            check(socket.send(message("file").put("name", name).put("size", size.toString()).toString()))
+            check(socket.send(message("file").put("name", name).put("size", size.toString()).put("clip", if (clip) "1" else "0").toString()))
             val buffer = ByteArray(PIECE)
             var total = 0L
             while (true) {

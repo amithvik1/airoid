@@ -82,4 +82,11 @@
     <string name="replies">Send texts from your Mac</string>
     <string name="replies_detail">Your carrier may charge for them</string>
     <string name="text_failed">Text to %1$s not sent</string>
+    <string name="group_addons">Add-ons</string>
+    <string name="photos">Photos</string>
+    <string name="photos_detail">Browse and save them on your Mac</string>
+    <string name="storage">Phone storage</string>
+    <string name="storage_detail">Browse all files from your Mac</string>
+    <string name="open_link">Open the link from your Mac</string>
+    <string name="open_on_mac">Open on Mac</string>
 </resources>

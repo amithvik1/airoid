@@ -6,7 +6,7 @@ import org.junit.Test
 
 class LookTest {
     @Test fun everyAccentCanBeReadOnEitherPage() {
-        for (color in listOf(0xC5E384, 0x9ED4C3, 0xBFB3E3, 0x000000, 0xFFFFFF, 0xFFFF00, 0x0000FF)) {
+        for (color in listOf(0xB0E298, 0x9ED4C3, 0xBFB3E3, 0x000000, 0xFFFFFF, 0xFFFF00, 0x0000FF)) {
             for (ground in listOf(0x1C1E21, 0xEFF0F2)) {
                 val shown = legible(color, ground)
                 assertTrue(contrast(shown, ground) >= 4.5)

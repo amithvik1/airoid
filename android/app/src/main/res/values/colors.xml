@@ -5,7 +5,7 @@
     <color name="line">#DADCE0</color>
     <color name="text">#1B1D1F</color>
     <color name="muted">#5C6369</color>
-    <color name="accent">#566B2A</color>
+    <color name="accent">#456B34</color>
     <color name="on_accent">#FFFFFF</color>
-    <color name="tonal">#EDF6DA</color>
+    <color name="tonal">#EAF7E2</color>
 </resources>

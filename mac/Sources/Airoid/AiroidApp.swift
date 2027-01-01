@@ -21,21 +21,34 @@ final class Model {
     var followPhoneQuiet = UserDefaults.standard.object(forKey: "followPhoneQuiet") as? Bool ?? true {
         didSet { UserDefaults.standard.set(followPhoneQuiet, forKey: "followPhoneQuiet") }
     }
+    // Pinned text is kept between launches, the rest only while Airoid runs.
+    var clips = (UserDefaults.standard.stringArray(forKey: "pinnedClips") ?? []).map { Server.Clip(text: $0, pinned: true) } {
+        didSet { UserDefaults.standard.set(clips.filter(\.pinned).map(\.text), forKey: "pinnedClips") }
+    }
+    private var seenCopy = NSPasteboard.general.changeCount
     var paused: Bool { pausedUntil.map { $0 > Date() } ?? false }
     var muted = false { didSet { audio?.setMuted(muted) } }
 
     init() {
         Look.shared.apply()
+        watchClipboard()
         AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
         UNUserNotificationCenter.current().delegate = banners
         Banners.register()
         UNUserNotificationCenter.current().requestAuthorization(options: [.alert]) { _, _ in }
         do {
-            let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid"), onClipboard: { text in
+            let server = try Server(folder: URL.applicationSupportDirectory.appending(path: "Airoid"), onClipboard: { [weak self] text in
                 Task { @MainActor in
-                    NSPasteboard.general.clearContents()
-                    NSPasteboard.general.setString(text, forType: .string)
+                    self?.received { $0.setString(text, forType: .string) }
+                    if UserDefaults.standard.bool(forKey: Addon.clipboardHistory.key) { self?.remember(text) }
                 }
+            }, onImage: { [weak self] url in
+                Task { @MainActor in
+                    if let image = NSImage(contentsOf: url) { self?.received { $0.writeObjects([image]) } }
+                    try? FileManager.default.removeItem(at: url)
+                }
+            }, onLink: { url in
+                Task { @MainActor in NSWorkspace.shared.open(url) }
             }, onNotification: { [weak self] note in
                 Task { @MainActor in
                     guard let self else { return }
@@ -76,20 +89,88 @@ final class Model {
     func open(_ app: Server.PhoneApp) { mirroring.open(model: state.phoneName, title: app.name, app: app.id) }
     func loadApps() { server?.requestApps() }
 
+    /// Whatever is copied: files go over as files, a picture lands on the phone's clipboard, and a
+    /// web address can also be opened there.
     func copyToPhone() {
-        let text = NSPasteboard.general.string(forType: .string) ?? ""
-        if !state.connected { clipboardNote = "No phone connected" }
-        else if text.isEmpty { clipboardNote = "No text copied" }
-        else if text.utf16.count > 20_000 { clipboardNote = "Too long. Send it as a file" }
-        else {
+        let board = NSPasteboard.general
+        let files = (board.readObjects(forClasses: [NSURL.self], options: [.urlReadingFileURLsOnly: true]) as? [URL]) ?? []
+        let text = board.string(forType: .string) ?? ""
+        if !state.connected { note("No phone connected") }
+        else if !files.isEmpty {
+            send(files)
+            note("Sending to your phone")
+        } else if text.utf16.count > 20_000 { note("Too long. Send it as a file") }
+        else if !text.isEmpty {
             server?.sendClipboard(text)
-            clipboardNote = "Sent to your phone"
-        }
+            if let url = URL(string: text.trimmingCharacters(in: .whitespacesAndNewlines)),
+               ["http", "https"].contains(url.scheme) { server?.openOnPhone(url) }
+            note("Sent to your phone")
+        } else if let image = NSImage(pasteboard: board), let tiff = image.tiffRepresentation,
+                  let png = NSBitmapImageRep(data: tiff)?.representation(using: .png, properties: [:]) {
+            let file = FileManager.default.temporaryDirectory.appending(path: "clipboard-\(UUID().uuidString).png")
+            guard (try? png.write(to: file)) != nil else { return note("Could not read the picture") }
+            server?.send(files: [file], toClipboard: true)
+            note("Sending the picture")
+        } else { note("Nothing copied") }
+    }
+
+    private func note(_ text: String) {
+        clipboardNote = text
         Task {
             try? await Task.sleep(for: .seconds(3))
             clipboardNote = nil
         }
     }
+
+    /// Puts something from the phone on the clipboard without the watcher sending it straight back.
+    private func received(_ write: (NSPasteboard) -> Void) {
+        NSPasteboard.general.clearContents()
+        write(NSPasteboard.general)
+        seenCopy = NSPasteboard.general.changeCount
+    }
+
+    /// For the two clipboard add-ons. macOS has no "copied" event, so it is looked at every second.
+    private func watchClipboard() {
+        Task { [weak self] in
+            while let self {
+                try? await Task.sleep(for: .seconds(1))
+                let history = UserDefaults.standard.bool(forKey: Addon.clipboardHistory.key)
+                let auto = UserDefaults.standard.bool(forKey: Addon.autoClipboard.key)
+                let board = NSPasteboard.general
+                guard board.changeCount != seenCopy else { continue }
+                seenCopy = board.changeCount
+                // Password managers mark what must not be kept or passed on.
+                let hidden = ["org.nspasteboard.ConcealedType", "org.nspasteboard.TransientType", "org.nspasteboard.AutoGeneratedType"]
+                guard history || auto, !(board.types ?? []).contains(where: { hidden.contains($0.rawValue) }),
+                      let text = board.string(forType: .string), !text.isEmpty, text.utf16.count <= 20_000 else { continue }
+                if history { remember(text) }
+                if auto { server?.sendClipboard(text, quiet: true) }
+            }
+        }
+    }
+
+    private func remember(_ text: String) { clips = Server.history(clips, adding: text) }
+    func copy(_ text: String) {
+        NSPasteboard.general.clearContents()
+        NSPasteboard.general.setString(text, forType: .string)
+    }
+    func sendClip(_ text: String) { server?.sendClipboard(text) }
+    func clearClips() { clips.removeAll { !$0.pinned } }
+    func pin(_ clip: Server.Clip) {
+        if let index = clips.firstIndex(of: clip) { clips[index].pinned.toggle() }
+    }
+
+    func loadPhotos(offset: Int = 0) { server?.requestPhotos(offset: offset) }
+    func save(_ photo: Server.Photo) {
+        server?.fetchPhoto(photo.id)
+        section = .files  // where its progress shows
+    }
+    func openFolder(_ path: String) { server?.requestFolder(path) }
+    func saveFile(_ path: String) {
+        server?.fetchFile(path)
+        section = .files
+    }
+
     private func keep(_ note: Server.Note) {
         notes = Array(([note] + notes.filter { $0.id != note.id }).prefix(30))
     }
@@ -119,11 +200,19 @@ final class Model {
         }
     }
     func clearRecents() { server?.clearRecents() }
-    func send(_ files: [URL]) { server?.send(files: files) }
+    /// A folder goes as a zip of itself: the transfer itself only knows files.
+    func send(_ files: [URL]) {
+        let server = server
+        Task.detached {
+            server?.send(files: files.map { $0.hasDirectoryPath || (try? $0.resourceValues(forKeys: [.isDirectoryKey]))?.isDirectory == true
+                ? zipped($0) ?? $0 : $0 })
+        }
+    }
     func clearTransfers() { server?.clearTransfers() }
     func chooseFiles() {
         let panel = NSOpenPanel()
         panel.allowsMultipleSelection = true
+        panel.canChooseDirectories = true
         NSApplication.shared.activate()
         if panel.runModal() == .OK { send(panel.urls) }
     }
@@ -232,6 +321,18 @@ struct PauseMenu: View {
             }
         }
     }
+}
+
+private func zipped(_ folder: URL) -> URL? {
+    let into = FileManager.default.temporaryDirectory.appending(path: UUID().uuidString)
+    guard (try? FileManager.default.createDirectory(at: into, withIntermediateDirectories: true)) != nil else { return nil }
+    let zip = into.appending(path: folder.lastPathComponent + ".zip")
+    let ditto = Process()
+    ditto.executableURL = URL(fileURLWithPath: "/usr/bin/ditto")
+    ditto.arguments = ["-c", "-k", "--keepParent", folder.path, zip.path]
+    guard (try? ditto.run()) != nil else { return nil }
+    ditto.waitUntilExit()
+    return ditto.terminationStatus == 0 ? zip : nil
 }
 
 private struct OpenWindowButton: View {
