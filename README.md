@@ -75,7 +75,11 @@ brew install android-platform-tools scrcpy
 
 ## Install
 
-There are no ready-made downloads yet, so build it from source.
+Download both apps from the [latest release](https://github.com/amithvik1/airoid/releases/latest), or see the
+[website](https://amithvik1.github.io/airoid/). The Mac build is for Apple silicon and is not notarised: after opening it once,
+choose **Open Anyway** in System Settings > Privacy & Security.
+
+### Build from source
 
 You need Xcode (Swift 6), JDK 17, and the Android SDK with platform 34 and build-tools 34.0.0.
 

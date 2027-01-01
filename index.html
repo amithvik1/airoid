@@ -1,0 +1,228 @@
+<!doctype html>
+<html lang="en">
+<head>
+<meta charset="utf-8">
+<meta name="viewport" content="width=device-width, initial-scale=1">
+<title>Airoid: your Android phone, on your Mac</title>
+<meta name="description" content="Take calls, read texts and move files between an Android phone and a Mac. Free and open source, with no account and no server.">
+<link rel="icon" href="site/icon.png">
+<style>
+:root {
+  --ground: #161617; --surface: #222224; --raised: #313134; --line: #353538;
+  --ink: #f2f2f3; --muted: #a3a3a8; --accent: #b0e298; --onaccent: #17210f;
+  --round: ui-rounded, "SF Pro Rounded", -apple-system, system-ui, sans-serif;
+}
+* { box-sizing: border-box; margin: 0; }
+html { scroll-behavior: smooth; }
+body { background: var(--ground); color: var(--ink); font: 17px/1.55 -apple-system, system-ui, "Segoe UI", Roboto, sans-serif; -webkit-font-smoothing: antialiased; }
+a { color: var(--accent); }
+:focus-visible { outline: 2px solid var(--accent); outline-offset: 3px; }
+img { max-width: 100%; height: auto; display: block; }
+.wrap { max-width: 1080px; margin: 0 auto; padding-inline: 24px; }
+h1, h2, h3 { font-family: var(--round); line-height: 1.08; letter-spacing: -.02em; }
+h1 { font-size: clamp(2.6rem, 6.4vw, 4.6rem); font-weight: 700; }
+h2 { font-size: clamp(1.8rem, 3.6vw, 2.6rem); margin-bottom: 12px; }
+h3 { font-size: 1.15rem; margin-bottom: 6px; }
+p { max-width: 62ch; }
+.muted { color: var(--muted); }
+
+nav { display: flex; align-items: center; gap: 20px; padding-top: 22px; padding-bottom: 22px; font-size: .95rem; }
+nav img { width: 34px; height: 34px; }
+nav b { font-family: var(--round); font-size: 1.2rem; margin-right: auto; }
+nav a { color: var(--muted); text-decoration: none; }
+nav a:hover { color: var(--ink); }
+
+.hero { display: grid; grid-template-columns: 1.05fr .95fr; gap: 48px; align-items: center; padding-top: 56px; padding-bottom: 88px; }
+.hero p { margin: 22px 0 30px; color: var(--muted); font-size: 1.15rem; }
+.buttons { display: flex; flex-wrap: wrap; gap: 12px; }
+.get { display: inline-block; background: var(--accent); color: var(--onaccent); text-decoration: none; font-weight: 600; padding: 13px 22px; border-radius: 14px; }
+.get.second { background: var(--raised); color: var(--ink); }
+.get:hover { filter: brightness(1.08); }
+.hero small { display: block; margin-top: 14px; color: var(--muted); font-size: .85rem; }
+
+/* The call, as it arrives on the Mac. */
+.stage { min-height: 320px; display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 44px; }
+.call { width: min(100%, 390px); display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 26px; background: rgba(62,62,66,.82); border: 1px solid rgba(255,255,255,.14); box-shadow: 0 24px 60px rgba(0,0,0,.45); animation: arrive .7s .35s cubic-bezier(.2,.9,.25,1.15) both; }
+.face { width: 46px; height: 46px; flex: none; border-radius: 50%; background: #8e8e94; display: grid; place-items: center; font: 600 1rem var(--round); }
+.who { margin-right: auto; line-height: 1.3; font-size: .9rem; min-width: 0; }
+.who b { display: block; font-size: 1rem; }
+.who span { color: #c6c6cb; }
+.round { width: 42px; height: 42px; flex: none; border: 0; border-radius: 50%; cursor: pointer; display: grid; place-items: center; color: #fff; }
+.round svg { width: 20px; height: 20px; fill: currentColor; }
+.answer { background: #34c759; }
+.hang { background: #ff453a; }
+.hang svg { transform: rotate(135deg); }
+[hidden] { display: none !important; }
+.wave { display: flex; align-items: center; gap: 10px; height: 110px; }
+.wave i { width: 14px; border-radius: 7px; background: var(--accent); height: 12px; transition: height .25s; }
+.talking .wave i { animation: speak .9s ease-in-out infinite alternate; }
+.wave i:nth-child(1), .wave i:nth-child(5) { height: 32px; }
+.wave i:nth-child(2), .wave i:nth-child(4) { height: 64px; }
+.wave i:nth-child(3) { height: 100px; }
+.wave i:nth-child(2) { animation-delay: -.6s !important; }
+.wave i:nth-child(4) { animation-delay: -.3s !important; }
+@keyframes speak { to { transform: scaleY(.35); } }
+@keyframes arrive { from { opacity: 0; transform: translateX(60px); } }
+
+.shot { border: 1px solid var(--line); border-radius: 18px; overflow: hidden; box-shadow: 0 40px 80px rgba(0,0,0,.4); }
+
+section { padding-top: 64px; padding-bottom: 64px; }
+.split { display: grid; grid-template-columns: 1fr 300px; gap: 56px; align-items: start; }
+.split img { border-radius: 22px; border: 1px solid var(--line); }
+dl { display: grid; grid-template-columns: 180px 1fr; border-top: 1px solid var(--line); margin-top: 28px; }
+dt, dd { padding: 18px 0; border-bottom: 1px solid var(--line); }
+dt { font: 600 1.05rem var(--round); color: var(--accent); }
+dd { color: var(--muted); }
+
+ol { list-style: none; padding: 0; counter-reset: step; display: grid; grid-template-columns: repeat(4, 1fr); gap: 14px; margin-top: 28px; }
+ol li { counter-increment: step; background: var(--surface); border-radius: 20px; padding: 20px; color: var(--muted); font-size: .95rem; }
+ol li::before { content: counter(step); display: grid; place-items: center; width: 30px; height: 30px; margin-bottom: 14px; border-radius: 10px; background: var(--accent); color: var(--onaccent); font: 700 .95rem var(--round); }
+ol h3 { color: var(--ink); }
+code { font: .85em ui-monospace, Menlo, monospace; background: var(--raised); padding: 2px 6px; border-radius: 6px; overflow-wrap: anywhere; }
+
+.two { display: grid; grid-template-columns: 1fr 1fr; gap: 40px; }
+.two ul { padding-left: 20px; color: var(--muted); }
+.two li { margin-bottom: 8px; }
+
+.swatches { display: flex; gap: 10px; margin-top: 20px; }
+.swatches button { width: 30px; height: 30px; border-radius: 50%; border: 2px solid transparent; cursor: pointer; }
+.swatches button[aria-pressed="true"] { border-color: var(--ink); }
+
+footer { border-top: 1px solid var(--line); margin-top: 40px; padding-top: 32px; padding-bottom: 48px; color: var(--muted); font-size: .9rem; }
+
+@media (max-width: 880px) {
+  .hero, .split, .two { grid-template-columns: 1fr; }
+  .split img { max-width: 300px; }
+  ol { grid-template-columns: 1fr 1fr; }
+}
+@media (max-width: 560px) {
+  dl, ol { grid-template-columns: 1fr; }
+  dt { border: 0; padding-bottom: 0; }
+  dd { padding-top: 4px; }
+  nav a.extra { display: none; }
+}
+@media (prefers-reduced-motion: reduce) {
+  *, *::before { animation: none !important; transition: none !important; }
+  html { scroll-behavior: auto; }
+}
+</style>
+</head>
+<body>
+
+<nav class="wrap" aria-label="Main">
+  <img src="site/icon.png" alt="">
+  <b>Airoid</b>
+  <a class="extra" href="#features">Features</a>
+  <a class="extra" href="#setup">Setup</a>
+  <a href="#download">Download</a>
+  <a href="https://github.com/amithvik1/airoid">GitHub</a>
+</nav>
+
+<main>
+<header class="wrap hero">
+  <div>
+    <h1>Your Android phone rings. Answer it on your Mac.</h1>
+    <p>Airoid connects the two over your own Wi-Fi: calls, texts, notifications, files, clipboard and screen. No account, no server, and the code is open.</p>
+    <div class="buttons" id="download">
+      <a class="get" href="https://github.com/amithvik1/airoid/releases/latest/download/Airoid-mac.zip">Download for Mac</a>
+      <a class="get second" href="https://github.com/amithvik1/airoid/releases/latest/download/Airoid-android.apk">Download for Android</a>
+    </div>
+    <small>Version 1.0.0, free. macOS 15 or later on Apple silicon, Android 12 or later. You need both apps.</small>
+  </div>
+
+  <div class="stage" id="stage">
+    <div class="call">
+      <div class="face" aria-hidden="true">MR</div>
+      <div class="who"><b>Maya Rao</b><span id="state" aria-live="polite">from Pixel 9</span></div>
+      <button class="round hang" id="hang" aria-label="Hang up this example call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg></button>
+      <button class="round answer" id="answer" aria-label="Answer this example call"><svg viewBox="0 0 24 24" aria-hidden="true"><path d="M6.6 10.8a15 15 0 0 0 6.6 6.6l2.2-2.2c.3-.3.7-.4 1-.2 1.1.4 2.3.6 3.6.6.6 0 1 .4 1 1V20c0 .6-.4 1-1 1A17 17 0 0 1 3 4c0-.6.4-1 1-1h3.5c.6 0 1 .4 1 1 0 1.3.2 2.5.6 3.6.1.3 0 .7-.2 1z"/></svg></button>
+    </div>
+    <div class="wave" aria-hidden="true"><i></i><i></i><i></i><i></i><i></i></div>
+  </div>
+</header>
+
+<div class="wrap">
+  <img class="shot" src="site/window.png" width="1720" height="1240" alt="The Airoid window on a Mac, showing phone notifications and recent calls">
+</div>
+
+<section class="wrap split" id="features">
+  <div>
+    <h2>What moves between them</h2>
+    <dl>
+      <dt>Calls</dt><dd>A banner with the caller’s name. Talk through the Mac with echo cancellation, mute, hold, use the keypad, or send the sound back to the phone. Dial by number or contact.</dd>
+      <dt>Messages</dt><dd>Read your SMS, and reply if you allow it. Phone notifications arrive as Mac notifications you can answer or clear.</dd>
+      <dt>Files</dt><dd>Drop or paste files onto the Mac window, or share to Airoid from the phone. Copy text and pictures across.</dd>
+      <dt>Screen</dt><dd>See the phone’s screen over Wi-Fi. With scrcpy, control it with your mouse and open any app in its own window.</dd>
+      <dt>Find it</dt><dd>Ring the phone from the menu bar, even when it is on silent.</dd>
+      <dt>Add-ons</dt><dd>Photos, phone files, clipboard history, media controls, camera and more. Each stays off until you switch it on.</dd>
+    </dl>
+  </div>
+  <img src="site/panel.png" width="544" height="710" loading="lazy" alt="The Airoid menu bar panel with buttons to ring the phone, mirror it and send files">
+</section>
+
+<section class="wrap" id="setup">
+  <h2>Set up once</h2>
+  <p class="muted">The apps are not signed with a paid developer account, so each system asks you to confirm.</p>
+  <ol>
+    <li><h3>Open the Mac app</h3>Unzip and move Airoid to Applications. Open it, then choose <b>Open Anyway</b> in System Settings, Privacy &amp; Security.</li>
+    <li><h3>Install on the phone</h3>Open the downloaded APK and allow installing from your browser. If a permission is greyed out, open App info and choose Allow restricted settings.</li>
+    <li><h3>Scan the code</h3>With both on the same Wi-Fi, scan the Mac’s QR code from the phone and allow what you want to share.</li>
+    <li><h3>Turn on call sound</h3>Run <code>brew install android-platform-tools scrcpy</code>, switch on Wireless debugging on the phone and connect the Mac with <code>adb pair</code>.</li>
+  </ol>
+</section>
+
+<section class="wrap two">
+  <div>
+    <h2>Know before you install</h2>
+    <ul>
+      <li>It has been tried on one phone (a realme, Android 16) and one Mac (M5). Some features have never run between real devices.</li>
+      <li>Call sound needs Android 13, and debugging on the phone, which gives a computer wide access. Only authorise Macs you trust.</li>
+      <li>Only SMS can be read, not RCS or picture messages.</li>
+      <li>One phone pairs with one Mac.</li>
+    </ul>
+  </div>
+  <div>
+    <h2>Private by design</h2>
+    <p class="muted">The two devices talk directly over TLS and pin each other’s certificate when you pair. Nothing passes through a server of ours, because there is none. Every kind of sharing has its own switch on the phone.</p>
+    <p class="muted" style="margin-top:20px">Like the app, this page takes your colour.</p>
+    <div class="swatches" role="group" aria-label="Accent colour">
+      <button style="background:#b0e298" data-c="#b0e298" aria-label="Lime" aria-pressed="true"></button>
+      <button style="background:#a8c8ff" data-c="#a8c8ff" aria-label="Blue" aria-pressed="false"></button>
+      <button style="background:#cbb5ff" data-c="#cbb5ff" aria-label="Lavender" aria-pressed="false"></button>
+      <button style="background:#ffb3c7" data-c="#ffb3c7" aria-label="Pink" aria-pressed="false"></button>
+      <button style="background:#ffc59e" data-c="#ffc59e" aria-label="Peach" aria-pressed="false"></button>
+    </div>
+  </div>
+</section>
+</main>
+
+<footer class="wrap">
+  <p>Airoid is free software under the <a href="https://github.com/amithvik1/airoid/blob/main/LICENSE">GPL-3.0</a>. <a href="https://github.com/amithvik1/airoid">Source code</a>, <a href="https://github.com/amithvik1/airoid/issues">report a problem</a>.</p>
+  <p>Thanks to <a href="https://github.com/anilmetin0/AndroMac">AndroMac</a>, <a href="https://www.speex.org">SpeexDSP</a> and <a href="https://github.com/Genymobile/scrcpy">scrcpy</a>. The people shown here are made up.</p>
+</footer>
+
+<script>
+const $ = id => document.getElementById(id);
+let timer;
+function ringing() {
+  clearInterval(timer);
+  $('stage').classList.remove('talking');
+  $('answer').hidden = false;
+  $('state').textContent = 'from Pixel 9';
+}
+$('answer').onclick = () => {
+  let s = 0;
+  $('answer').hidden = true;
+  $('stage').classList.add('talking');
+  $('state').textContent = '0:00';
+  timer = setInterval(() => { s++; $('state').textContent = Math.floor(s / 60) + ':' + String(s % 60).padStart(2, '0'); }, 1000);
+  $('hang').focus();
+};
+$('hang').onclick = ringing;
+for (const b of document.querySelectorAll('.swatches button')) b.onclick = () => {
+  document.documentElement.style.setProperty('--accent', b.dataset.c);
+  for (const o of document.querySelectorAll('.swatches button')) o.setAttribute('aria-pressed', o === b);
+};
+</script>
+</body>
+</html>

@@ -1,3 +1,5 @@
+import java.util.Properties
+
 plugins {
     id("com.android.application")
     id("org.jetbrains.kotlin.android")
@@ -11,7 +13,19 @@ android {
         minSdk = 31
         targetSdk = 34
         versionCode = 1
-        versionName = "0.1.0"
+        versionName = "1.0.0"
+    }
+    // The release key lives outside the repo; without it `assembleRelease` makes an unsigned APK.
+    val signing = file("${System.getProperty("user.home")}/.android/airoid-release.properties")
+    if (signing.exists()) {
+        val key = Properties().apply { signing.inputStream().use { load(it) } }
+        val release = signingConfigs.create("release") {
+            storeFile = file(key.getProperty("storeFile"))
+            storePassword = key.getProperty("storePassword")
+            keyAlias = key.getProperty("keyAlias")
+            keyPassword = key.getProperty("keyPassword")
+        }
+        buildTypes.getByName("release") { signingConfig = release }
     }
     compileOptions {
         sourceCompatibility = JavaVersion.VERSION_17
