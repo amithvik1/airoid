@@ -14,18 +14,18 @@ struct MenuPanel: View {
             if model.state.connected {
                 LazyVGrid(columns: Array(repeating: GridItem(.flexible(), spacing: 6), count: 4), spacing: 6) {
                     tile(model.state.ringing ? "bell.slash.fill" : "bell.and.waves.left.and.right.fill",
-                         model.state.ringing ? "Stop" : "Ring", .red) { model.ringPhone() }
-                    tile("rectangle.on.rectangle", "Screen", .blue) { model.mirror() }
-                    tile("cursorarrow.rays", "Control", .indigo) { model.mirrorAdvanced() }
-                    tile("message.fill", "Messages", .green) { show(.messages) }
-                    tile("folder.fill", "Send files", .orange) { model.chooseFiles() }
-                    tile("doc.on.clipboard.fill", "Clipboard", .teal) { model.copyToPhone() }
+                         model.state.ringing ? "Stop" : "Ring") { model.ringPhone() }
+                    tile("rectangle.on.rectangle", "Screen") { model.mirror() }
+                    tile("cursorarrow.rays", "Control") { model.mirrorAdvanced() }
+                    tile("message.fill", "Messages") { show(.messages) }
+                    tile("folder.fill", "Send files") { model.chooseFiles() }
+                    tile("doc.on.clipboard.fill", "Clipboard") { model.copyToPhone() }
                         .help("Send what you copied to the phone")
-                    tile(model.paused ? "bell.slash.fill" : "moon.fill", model.paused ? "Resume" : "Pause", .purple) {
+                    tile(model.paused ? "bell.slash.fill" : "moon.fill", model.paused ? "Resume" : "Pause") {
                         model.pause(for: model.paused ? nil : .zero)
                     }
                     .help("Pause notifications; right-click for one hour").contextMenu { PauseMenu(model: model) }
-                    tile("macwindow", "Open app", .pink) { show(.home) }
+                    tile("macwindow", "Open app") { show(.home) }
                 }
                 apps
                 if media { MediaPlayer(model: model, menu: true) }
@@ -65,10 +65,10 @@ struct MenuPanel: View {
     }
 
     /// A small square that does one thing.
-    private func tile(_ symbol: String, _ title: String, _ colour: Color, _ run: @escaping () -> Void) -> some View {
+    private func tile(_ symbol: String, _ title: String, _ run: @escaping () -> Void) -> some View {
         Button(action: run) {
             VStack(spacing: 3) {
-                Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(colour).frame(height: 17)
+                Image(systemName: symbol).font(.system(size: 14, weight: .medium)).foregroundStyle(Color.accent).frame(height: 17)
                 Text(title).font(.system(size: 9.5)).lineLimit(1)
             }
             .frame(maxWidth: .infinity, minHeight: 48, maxHeight: 48)
@@ -84,7 +84,7 @@ struct MenuPanel: View {
         let shown = (recent + model.state.apps.filter { !model.recentApps.contains($0.id) }).prefix(5)
         if !shown.isEmpty {
             VStack(spacing: 8) {
-                heading("Apps", "square.grid.2x2.fill", .blue, .apps)
+                heading("Apps", "square.grid.2x2.fill", .apps)
                 HStack(alignment: .top, spacing: 4) {
                     ForEach(Array(shown)) { app in
                         Button { model.open(app) } label: {
@@ -108,7 +108,7 @@ struct MenuPanel: View {
 
     private var clips: some View {
         VStack(spacing: 7) {
-            heading("Clipboard", "doc.on.clipboard.fill", .teal, .clipboard)
+            heading("Clipboard", "doc.on.clipboard.fill", .clipboard)
             ForEach(Array(model.clips.prefix(2)), id: \.self) { clip in
                 row(clip.text, help: "Copy") {
                     Text(clip.text.split(whereSeparator: \.isNewline).joined(separator: " "))
@@ -121,7 +121,7 @@ struct MenuPanel: View {
 
     private var notifications: some View {
         VStack(spacing: 7) {
-            heading("Notifications", "bell.fill", .red, .home)
+            heading("Notifications", "bell.fill", .home)
             ForEach(model.notes.prefix(2)) { note in
                 row(note.text, help: "Copy the text") {
                     VStack(alignment: .leading, spacing: 0) {
@@ -144,10 +144,10 @@ struct MenuPanel: View {
         .buttonStyle(PressStyle()).help(help)
     }
 
-    private func heading(_ title: String, _ symbol: String, _ colour: Color, _ section: Section) -> some View {
+    private func heading(_ title: String, _ symbol: String, _ section: Section) -> some View {
         Button { show(section) } label: {
             HStack(spacing: 7) {
-                Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(colour)
+                Image(systemName: symbol).font(.system(size: 10, weight: .semibold)).foregroundStyle(Color.accent)
                 Text(title).font(.system(size: 11, weight: .semibold))
                 Spacer()
                 Image(systemName: "chevron.right").font(.system(size: 9, weight: .bold)).foregroundStyle(Color.muted)
