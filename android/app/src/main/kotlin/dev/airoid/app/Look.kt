@@ -13,7 +13,7 @@ import kotlin.math.roundToInt
 /** Light or dark, and the accent, as the owner picked them. */
 object Look {
     val presets = listOf(
-        R.string.mint to 0x9ED4C3, R.string.sage to 0xAFC8A4, R.string.sky to 0xA9C8E8,
+        R.string.lime to 0xC5E384, R.string.mint to 0x9ED4C3, R.string.sage to 0xAFC8A4, R.string.sky to 0xA9C8E8,
         R.string.lavender to 0xBFB3E3, R.string.rose to 0xE8B4C0, R.string.peach to 0xEFC3A4,
     )
 

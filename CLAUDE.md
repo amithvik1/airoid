@@ -133,7 +133,7 @@ call sound, and with `ADB` set so it does not restart the adb server under a cal
 own window with `scrcpy --new-display --start-app`, so it needs debugging. Worked by hand on the realme. The Wi-Fi mirror
 follows the phone's rotation (`MirrorService.onConfigurationChanged` resizes the one virtual display).
 
-**Themes:** both apps have System/Light/Dark and a soft accent (six pastels or the owner's own; default mint, not the old neon).
+**Themes:** both apps have System/Light/Dark and a soft accent (seven pastels or the owner's own; default pastel lime, also the icon; not the old neon).
 The accent is nudged until readable (`Tint.swift` / `Look.kt`, same sums). Phone: `Look.kt` overrides the colour resources per
 activity with Material's `ColorResourcesOverride`, which also adds white placeholder theme colours, so the app theme is re-applied after it.
 

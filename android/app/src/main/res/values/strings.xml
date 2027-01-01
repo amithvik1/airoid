@@ -65,6 +65,7 @@
     <string name="mode_light">Light</string>
     <string name="mode_dark">Dark</string>
     <string name="accent">Colour</string>
+    <string name="lime">Lime</string>
     <string name="mint">Mint</string>
     <string name="sage">Sage</string>
     <string name="sky">Sky</string>
