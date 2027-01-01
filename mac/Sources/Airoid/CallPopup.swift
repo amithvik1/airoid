@@ -6,10 +6,12 @@ import SwiftUI
 final class CallPopup {
     private var panel: NSPanel?
     private var ringtone: NSSound?
+    private var resizing: NSObjectProtocol?
 
     func update(_ model: Model) {
         ring(model.state.call.map { $0.answered == nil && !$0.outgoing } ?? false)
         guard model.state.call != nil else {
+            resizing.map(NotificationCenter.default.removeObserver)
             panel?.close()
             panel = nil
             return
@@ -29,20 +31,28 @@ final class CallPopup {
         view.swiped = { slid.away = true }
         panel.contentView = view
         panel.setContentSize(view.fittingSize)
-        if let screen = NSScreen.main?.visibleFrame {
-            panel.setFrameTopLeftPoint(NSPoint(x: screen.maxX - view.fittingSize.width - 4, y: screen.maxY - 4))
+        place(panel)
+        // The content also resizes the window by itself, growing to the right and off the screen.
+        resizing = NotificationCenter.default.addObserver(forName: NSWindow.didResizeNotification, object: panel,
+                                                          queue: .main) { [weak self, weak panel] _ in
+            MainActor.assumeIsolated { if let panel { self?.place(panel) } }
         }
         panel.orderFrontRegardless()
         self.panel = panel
-        // Answering makes the banner taller: grow downwards from the same corner.
-        view.rootView.resized = { [weak panel, weak view] in
+        // The keypad makes the banner taller and the tab makes it small.
+        view.rootView.resized = { [weak self, weak panel, weak view] in
             DispatchQueue.main.async {
                 guard let panel, let view else { return }
-                let size = view.fittingSize, frame = panel.frame
-                panel.setFrame(NSRect(x: frame.maxX - size.width, y: frame.maxY - size.height, width: size.width, height: size.height),
-                               display: true)
+                panel.setContentSize(view.fittingSize)
+                self?.place(panel)
             }
         }
+    }
+
+    /// The top right corner of the screen, whatever size the banner is now.
+    private func place(_ panel: NSPanel) {
+        guard let screen = NSScreen.main?.visibleFrame else { return }
+        panel.setFrameTopLeftPoint(NSPoint(x: screen.maxX - panel.frame.width - 4, y: screen.maxY - 4))
     }
 
     private func ring(_ on: Bool) {
@@ -80,6 +90,7 @@ private final class FirstClickView<Content: View>: NSHostingView<Content> {
 private struct CallView: View {
     let model: Model
     @Bindable var slid: Slid
+    @State private var more = false  // hold, sound and keypad, behind the arrow
     @State private var keypad = false
     @State private var typed = ""
     @State private var pulled: CGFloat = 0  // how far the banner is being dragged
@@ -106,13 +117,23 @@ private struct CallView: View {
         let call = model.state.call
         return VStack(spacing: 12) {
             banner(call)
-            if keypad, call?.answered != nil {
+            if more, call?.answered != nil {
+                HStack(spacing: 20) {
+                    round(model.held ? "play.fill" : "pause.fill", model.held ? Color.accentColor : Color.gray,
+                          model.held ? "Resume" : "Hold") { model.held.toggle() }
+                    round(model.onPhone ? "laptopcomputer" : "iphone", model.onPhone ? Color.accentColor : Color.gray,
+                          model.onPhone ? "Sound to Mac" : "Sound to phone") { model.onPhone.toggle() }
+                    round("circle.grid.3x3.fill", keypad ? Color.accentColor : Color.gray,
+                          keypad ? "Hide keypad" : "Keypad") { keypad.toggle() }
+                }
+            }
+            if more, keypad, call?.answered != nil {
                 Text(typed.isEmpty ? " " : typed).font(.system(.title3, design: .rounded)).lineLimit(1).truncationMode(.head)
                 KeyGrid(size: 48, system: true) { typed += $0; model.tone($0) }
             }
         }
         .padding(14)
-        .frame(width: call?.answered == nil ? 344 : 470)  // an answered call has three more buttons
+        .frame(width: 344)
         .modifier(BannerBackground())
         .padding(12)  // room for the shadow
         .offset(x: pulled)
@@ -123,11 +144,12 @@ private struct CallView: View {
                 pulled = 0
             })
         .onChange(of: call?.answered != nil) { resized() }
+        .onChange(of: more) { resized() }
         .onChange(of: keypad) { resized() }
     }
 
     private func banner(_ call: Server.Call?) -> some View {
-        HStack(spacing: 10) {
+        HStack(spacing: 12) {
             Avatar(name: call?.name ?? "", size: 44, system: true)
             VStack(alignment: .leading, spacing: 1) {
                 Text(title(call)).font(.headline).lineLimit(1)
@@ -147,12 +169,7 @@ private struct CallView: View {
             .frame(maxWidth: .infinity, alignment: .leading)
             if call?.answered != nil {
                 round("mic.slash.fill", model.muted ? Color.accentColor : Color.gray, model.muted ? "Unmute" : "Mute") { model.muted.toggle() }
-                round(model.held ? "play.fill" : "pause.fill", model.held ? Color.accentColor : Color.gray,
-                      model.held ? "Resume" : "Hold") { model.held.toggle() }
-                round(model.onPhone ? "laptopcomputer" : "iphone", model.onPhone ? Color.accentColor : Color.gray,
-                      model.onPhone ? "Sound to Mac" : "Sound to phone") { model.onPhone.toggle() }
-                round("circle.grid.3x3.fill", keypad ? Color.accentColor : Color.gray,
-                      keypad ? "Hide keypad" : "Keypad") { keypad.toggle() }
+                round(more ? "chevron.up" : "chevron.down", Color.gray, more ? "Fewer options" : "More options") { more.toggle() }
             }
             let ringing = call?.answered == nil && call?.outgoing != true
             round("phone.down.fill", Color.red, ringing ? "Decline" : "Hang up") { model.end() }

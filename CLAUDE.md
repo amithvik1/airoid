@@ -100,7 +100,8 @@ phone. Contacts and everything else need Wi-Fi.
 - Audio uses the Mac's system default mic and speaker.
 
 Added since at the owner's request: mute, ringtone choice including none, keypad tones in a call
-(`CallMuter`), hold and "Sound to phone" as round buttons on the call banner, and Recents, which the Mac records itself from the calls it sees (`recents.json`; not
+(`CallMuter`), hold and "Sound to phone" behind an arrow on the
+call banner (only mute and hang up are always shown; the owner's choice), and Recents, which the Mac records itself from the calls it sees (`recents.json`; not
 the phone's call log). Contacts are merged by name, numbers matched on their last 10 digits
 (`People.swift`). No speaker button: call sound follows the Mac's system output.
 
