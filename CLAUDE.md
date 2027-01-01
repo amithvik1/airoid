@@ -11,7 +11,8 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 Pairing and the call popup work on the realme. **Now:** dialling, contacts, mute, speaker, Mac
 ringtone choice and the always-on link are built (branch `calls`); none tried on the realme yet,
 nor call audio on a real call.
-The popup copies macOS's iPhone call banner (owner's choice), not `docs/design/ui.html`.
+The popup copies macOS's iPhone call banner (owner's choice), not `docs/design/ui.html`; like it, it swipes off to the
+right, leaving a small tab that brings it back.
 
 ## Audio spike result: Bluetooth call audio FAILS
 
@@ -39,6 +40,8 @@ its denoise flag on (noise suppression is set to 0 dB); off, the caller heard a 
 the caller talks (the user's loudness jumped) or Apple voice processing (sounded bad, swallowed the
 first words). The mic is read through `AVAudioSinkNode`: a tap delivers 100 ms lumps.
 The phone helper's report for the last call is in `~/Library/Application Support/Airoid/call.log`.
+The caller's voice is equalised on the Mac (`VoiceIO.clearer`): calls are often narrowband (the owner's recording,
+2027-01-01) and sounded muffled.
 Next to it, `levels.log` keeps mic, sent and caller loudness every 10 s of each call, for complaints
 such as "it got worse after three minutes" (seen 2026-12-31, cause not found: phone stayed muted, its
 route unchanged, nothing dropped on the link; mic and speaker clocks do not drift). No sound is kept.
@@ -97,10 +100,10 @@ phone. Contacts and everything else need Wi-Fi.
 - Audio uses the Mac's system default mic and speaker.
 
 Added since at the owner's request: mute, ringtone choice including none, keypad tones in a call
-(`CallMuter`), and Recents, which the Mac records itself from the calls it sees (`recents.json`; not
+(`CallMuter`), hold and "Sound to phone" behind an arrow on the
+call banner (only mute and hang up are always shown; the owner's choice), and Recents, which the Mac records itself from the calls it sees (`recents.json`; not
 the phone's call log). Contacts are merged by name, numbers matched on their last 10 digits
-(`People.swift`). No speaker button: call sound follows the Mac's system output. Not yet: hold,
-mic picker, Mac<->phone audio switch button.
+(`People.swift`). No speaker button: call sound follows the Mac's system output.
 
 **File transfer** (both ways, over the control WebSocket): protocol in `FileShare.swift`, phone side in
 `Files.kt`. 32 KB pieces; the Mac accepts 128 KB messages because JSON escaping can double a piece.
@@ -127,7 +130,7 @@ pictures and files arriving from the phone get a banner too), folders go either 
 Also add-ons: Media remote (`Remote.kt`, polled only while Home shows it; needs Notification access), Phone controls (DND,
 wallpaper), Connect over USB (`adb -d reverse`; the phone tries 127.0.0.1 when its last address fails), Camera and sound
 (scrcpy; microphone and sound feeds stop when a call starts), Quick ring, Earbud switching (Mac side `IOBluetooth` only).
-The call banner's keypad area has Hold and "Sound to phone"; Settings has a microphone picker.
+Settings has a microphone picker.
 
 **Quiet:** "Pause notifications" on the Mac, and (on by default) no banners while the phone is on Do Not Disturb
 (`"dnd"` in the phone status message). Home still lists them; calls still ring.
@@ -147,6 +150,10 @@ follows the phone's rotation (`MirrorService.onConfigurationChanged` resizes the
 **Themes:** both apps have System/Light/Dark and a soft accent (seven pastels or the owner's own; default pastel lime, also the icon; not the old neon).
 The accent is nudged until readable (`Tint.swift` / `Look.kt`, same sums). Phone: `Look.kt` overrides the colour resources per
 activity with Material's `ColorResourcesOverride`, which also adds white placeholder theme colours, so the app theme is re-applied after it.
+
+**Menu bar** is a panel (`MenuPanel.swift`, the owner's choice): small neutral buttons with coloured icons (not colour
+blocks), nothing tucked into a "..." menu, then apps, media, recent clipboard and notifications. "Ring Phone" (`Find.kt`) rings as an alarm for 30 s and can be stopped on either side.
+Choices of a few use `Segments` (`Theme.swift`), not the system segmented control. The Files page takes Command-V.
 
 **Mac battery** is sent to the phone (`Power.swift`, `{"type":"mac"}`) when it connects and changes.
 

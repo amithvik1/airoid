@@ -11,6 +11,8 @@
     <string name="bad_code">That is not an Airoid pairing code</string>
     <string name="scan_hint">Hold the code on your Mac inside the frame</string>
     <string name="cancel">Cancel</string>
+    <string name="ringing">Your Mac is ringing this phone</string>
+    <string name="stop">Stop</string>
     <string name="menu">Menu</string>
     <string name="send_clipboard">Send clipboard</string>
     <string name="notices_on">Showing on your Mac</string>

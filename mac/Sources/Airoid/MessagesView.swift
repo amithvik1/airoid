@@ -15,11 +15,9 @@ struct MessagesView: View {
         let added = ChatSite.allCases.filter { $0 == .google ? google : whatsapp }
         VStack(spacing: 0) {
             if !added.isEmpty {
-                Picker("Messages from", selection: $tab) {
-                    Text("SMS").tag("sms")
-                    ForEach(added, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
-                }
-                .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 14)
+                Segments(label: "Messages from", options: [("sms", "SMS")] + added.map { ($0.rawValue, $0.title) },
+                         selection: $tab)
+                    .padding(.top, 14)
             }
             if let site = added.first(where: { $0.rawValue == tab }) {
                 WebChat(site: site).id(site).padding(.top, 10)
@@ -81,8 +79,6 @@ struct MessagesView: View {
 
     private func thread(_ conversation: Server.Conversation) -> some View {
         Page(title(conversation)) {
-            Button("All messages") { openID = nil }.buttonStyle(PillStyle())
-        } content: {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(Array(conversation.messages.enumerated()), id: \.offset) { bubble($0.element) }
@@ -93,12 +89,15 @@ struct MessagesView: View {
             .scrollIndicators(.never)
             composer(conversation)
         }
+        .onBack { openID = nil }
         .onChange(of: conversation.id) { draft = "" }
     }
 
     @ViewBuilder private func composer(_ conversation: Server.Conversation) -> some View {
         if conversation.number.contains(where: \.isLetter) {
-            EmptyView()  // a sender such as a bank's name cannot be answered
+            // A sender such as a bank's name, not a number.
+            Text("You cannot reply to \u{201C}\(conversation.number)\u{201D}: it is a name, not a phone number.")
+                .font(.system(size: 11)).foregroundStyle(Color.muted).padding(.horizontal, 24).padding(.bottom, 12)
         } else if model.state.canText {
             HStack(spacing: 8) {
                 TextField("Text message", text: $draft, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4)

@@ -82,6 +82,10 @@ struct KeypadView: View {
         return nil
     }
 
+    /// A lone "+" is someone about to type, not a mistake yet.
+    private var problem: String? { number.isEmpty || number == "+" ? nil : Server.numberProblem(number) }
+    private var ready: Bool { model.canCall && Server.numberProblem(number) == nil }
+
     var body: some View {
         VStack(spacing: 14) {
             VStack(spacing: 2) {
@@ -100,9 +104,14 @@ struct KeypadView: View {
                                 .buttonStyle(PressStyle()).foregroundStyle(Color.muted).accessibilityLabel("Delete")
                         }
                     }
-                Button(match.map { "\($0.name), \($0.number)" } ?? " ") { number = match?.number ?? number }
-                    .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
-                    .lineLimit(1).disabled(match == nil)
+                if let problem {
+                    Text(problem).font(.system(size: 12)).foregroundStyle(Color.danger)
+                        .multilineTextAlignment(.center).fixedSize(horizontal: false, vertical: true)
+                } else {
+                    Button(match.map { "\($0.name), \($0.number)" } ?? " ") { number = match?.number ?? number }
+                        .buttonStyle(.plain).font(.system(size: 12)).foregroundStyle(Color.accent)
+                        .lineLimit(1).disabled(match == nil)
+                }
             }
             .frame(width: 268)
             KeyGrid(size: 56) { number += $0 }
@@ -113,8 +122,8 @@ struct KeypadView: View {
                     .contentShape(Rectangle())
             }
             .buttonStyle(PressStyle())
-            .disabled(!model.canCall || number.isEmpty)
-            .opacity(model.canCall && !number.isEmpty ? 1 : 0.4)
+            .disabled(!ready)
+            .opacity(ready ? 1 : 0.4)
         }
         .padding(24)
         .frame(maxWidth: .infinity, maxHeight: .infinity)
@@ -122,7 +131,7 @@ struct KeypadView: View {
     }
 
     private func call() {
-        if model.canCall, !number.isEmpty { model.dial(number) }
+        if ready { model.dial(number) }
     }
 }
 

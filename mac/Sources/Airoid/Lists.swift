@@ -11,9 +11,9 @@ struct RecentsView: View {
         let shown = model.state.recents.filter { matches(search, $0.name, [$0.number]) }
         Page("Recents") { SearchField(text: $search) } content: {
             Rows(empty: shown.isEmpty ? (search.isEmpty ? "Calls show up here while your phone is connected." : "No match.") : nil) {
-                ForEach(shown) { recent in
+                ForEach(Server.grouped(shown), id: \.latest.id) { recent, count in
                     let name = recent.name.isEmpty ? recent.number : recent.name
-                    PersonRow(model: model, name: name, number: recent.number, missed: recent.kind == .missed) {
+                    PersonRow(model: model, name: name, number: recent.number, missed: recent.kind == .missed, count: count) {
                         Label("\(recent.kind.title), \(when(recent.date))", systemImage: recent.kind.symbol)
                     } open: {
                         let key = Server.numberKey(recent.number)
@@ -98,6 +98,7 @@ private struct PersonRow<Detail: View>: View {
     let name: String
     let number: String
     let missed: Bool
+    var count = 1  // calls this row stands for
     @ViewBuilder let detail: Detail
     let open: () -> Void
     @State private var hover = false
@@ -108,7 +109,7 @@ private struct PersonRow<Detail: View>: View {
                 HStack(spacing: 12) {
                     Avatar(name: name, size: 30)
                     VStack(alignment: .leading, spacing: 1) {
-                        Text(name.isEmpty ? "Unknown caller" : name).font(.system(size: 13, weight: .medium)).lineLimit(1)
+                        Text((name.isEmpty ? "Unknown caller" : name) + (count > 1 ? " (\(count))" : "")).font(.system(size: 13, weight: .medium)).lineLimit(1)
                             .foregroundStyle(missed ? Color.danger : Color.ink)
                         detail.font(.system(size: 11)).foregroundStyle(Color.muted).lineLimit(1)
                     }

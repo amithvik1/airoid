@@ -6,12 +6,18 @@ struct FilesView: View {
 
     var body: some View {
         Page("Files") {
+            Button("Paste") { model.pasteFiles() }.buttonStyle(PillStyle()).disabled(!model.state.connected)
+                .keyboardShortcut("v").help("Send the files or picture you copied")
             Button("Send files…") { model.chooseFiles() }.buttonStyle(PillStyle(go: true)).disabled(!model.state.connected)
         } content: {
             Text(model.state.connected
-                 ? "Drop files anywhere on this window, or share to Airoid on your phone."
+                 ? "Drop files anywhere on this window, paste copied ones with Command-V, or share to Airoid on your phone."
                  : "Connect your phone to send files.")
                 .font(.system(size: 12)).foregroundStyle(Color.muted).padding(.horizontal, 24)
+
+            if let note = model.clipboardNote {
+                Text(note).font(.system(size: 12)).foregroundStyle(Color.muted).padding(.horizontal, 24)
+            }
 
             Rows(empty: model.state.transfers.isEmpty ? "Files you send and receive are listed here." : nil) {
                 ForEach(model.state.transfers) { row($0) }

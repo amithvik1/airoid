@@ -141,8 +141,9 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
             try? speaker.write(contentsOf: samples.withUnsafeBufferPointer { Data(buffer: $0) })
             guard let line = levels.withLock({ $0.add(mic: raw, sent: samples) }) else { return }
             self?.queue.async {
-                guard let self, let slips = self.voice?.slips else { return }
-                let note = "\(line), mic setting \(self.micSetting()), speaker cut \(slips.trimmed), filled \(slips.missing)\n"
+                guard let self, let slips = self.voice?.slips, let breaks = self.voice?.breaks else { return }
+                let note = "\(line), mic setting \(self.micSetting()), speaker cut \(slips.trimmed), filled \(slips.missing), "
+                    + "playback gaps \(breaks.gaps), dropped \(breaks.dropped)\n"
                 try? record?.write(contentsOf: Data(note.utf8))
             }
         }

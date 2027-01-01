@@ -7,10 +7,11 @@ import os
 struct Playback {
     private var waiting: [Int16] = []
     private var filling = true
+    private(set) var gaps = 0, dropped = 0  // ran out while playing; samples thrown away
 
     mutating func add(_ samples: [Int16]) {
         // Over 300 ms already waiting: drop, or the delay only grows.
-        if waiting.count < 4800 { waiting += samples }
+        if waiting.count < 4800 { waiting += samples } else { dropped += samples.count }
     }
 
     /// Exactly `count` samples, silence where there is nothing to play.
@@ -18,6 +19,7 @@ struct Playback {
         // After running dry, collect 40 ms first, so uneven arrival does not chop words up.
         if filling, waiting.count < 640 { return [Int16](repeating: 0, count: count) }
         let found = min(count, waiting.count)
+        if found < count { gaps += 1 }
         let out = waiting.prefix(found) + repeatElement(0, count: count - found)
         waiting.removeFirst(found)
         filling = waiting.isEmpty
@@ -48,6 +50,9 @@ public final class VoiceIO: @unchecked Sendable {
 
     /// How often the speaker's sound has had to be cut or filled for the echo canceller.
     public var slips: (trimmed: Int, missing: Int) { state.withLockUnchecked { ($0.echo.trimmed, $0.echo.missing) } }
+
+    /// Breaks in the caller's voice on this Mac, and samples of it thrown away, since the call began.
+    public var breaks: (gaps: Int, dropped: Int) { state.withLockUnchecked { ($0.playback.gaps, $0.playback.dropped) } }
 
     /// The caller's voice.
     public func receive(_ samples: [Int16]) {
@@ -93,8 +98,11 @@ public final class VoiceIO: @unchecked Sendable {
             for (index, sample) in samples.enumerated() { out[index] = Float(sample) / 32768 }
             return noErr
         }
+        let tone = Self.clearer()
         speaker.attach(source)
-        speaker.connect(source, to: speaker.mainMixerNode, format: wire)
+        speaker.attach(tone)
+        speaker.connect(source, to: tone, format: wire)
+        speaker.connect(tone, to: speaker.mainMixerNode, format: wire)
 
         // Unplugged since it was chosen: the default still works.
         if !microphoneID.isEmpty, let device = Self.device(microphoneID) {
@@ -133,6 +141,17 @@ public final class VoiceIO: @unchecked Sendable {
 
         try speaker.start()
         try microphone.start()
+    }
+
+    /// A phone call often carries nothing above 4 kHz and much of its weight low down, which sounds
+    /// muffled: less of the boom, more of where consonants are, and room so that cannot overload.
+    static func clearer() -> AVAudioUnitEQ {
+        let tone = AVAudioUnitEQ(numberOfBands: 2)
+        for (band, (hertz, gain)) in zip(tone.bands, [(450, -3), (2600, 6)] as [(Float, Float)]) {
+            (band.filterType, band.frequency, band.bandwidth, band.gain, band.bypass) = (.parametric, hertz, 1.5, gain, false)
+        }
+        tone.globalGain = -3
+        return tone
     }
 
     private static func device(_ uid: String) -> AudioDeviceID? {

@@ -22,6 +22,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var textsAllowed: Bool?  // nil until the phone has answered
         public var canText = false  // the phone will send texts typed here
         public var quiet = false    // the phone is on Do Not Disturb
+        public var ringing = false  // the Mac asked the phone to ring, and it still is
         public var browse = Browse()  // the Photos and Phone files add-ons
         public var media: Media?
         public var mediaDenied = false
@@ -71,6 +72,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var media: Media?
     private var mediaDenied = false
     private var phoneQuiet = false
+    private var ringing = false
     private var dialling: UUID?  // a dial the phone has not confirmed yet
     private let addressFile: URL  // the phone's last IP address
     private var waiting: DispatchSourceTimer?
@@ -242,6 +244,10 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     public func dial(_ number: String, name: String = "") {
         queue.async {
             guard self.call == nil, !number.isEmpty, let phone = self.phone else { return }
+            if let problem = Self.numberProblem(number) {
+                self.dialProblem = problem
+                return self.publish()
+            }
             let id = UUID()
             self.dialling = id
             self.dialProblem = nil
@@ -304,6 +310,15 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     /// `action`: nothing to only look, "toggle", "next" or "previous".
     public func media(_ action: String = "") { ask(["type": "media", "do": action]) }
     public func setQuiet(_ on: Bool) { ask(["type": "set-dnd", "on": on ? "1" : "0"]) }
+    /// Makes the phone ring out loud, to find it, or stops that.
+    public func ring(_ on: Bool) {
+        queue.async {
+            guard let phone = self.phone else { return }
+            self.ringing = on
+            self.send(["type": "ring", "on": on ? "1" : "0"], on: phone)
+            self.publish()
+        }
+    }
     public func hold(_ on: Bool) { ask(["type": "hold", "on": on ? "1" : "0"]) }
 
     private func ask(_ message: [String: String]) {
@@ -408,6 +423,10 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
                 publish()
             }
             return
+        }
+        if message["type"] == "ring" {  // it stopped there, or could not start
+            ringing = message["on"] == "1"
+            return publish()
         }
         if message["type"] == "open" {
             // Only web addresses: the phone must not be able to open anything else here.
@@ -519,7 +538,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             case .failed, .waiting: connection.cancel()
             case .cancelled:
                 self.connections[id] = nil
-                if self.phone === connection { self.phone = nil; self.call = nil; self.onVideo(nil); self.finishCall(); self.files.disconnected(); self.publish() }
+                if self.phone === connection { self.phone = nil; self.call = nil; self.ringing = false; self.onVideo(nil); self.finishCall(); self.files.disconnected(); self.publish() }
             default: break
             }
         }
@@ -615,6 +634,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         state.media = media
         state.mediaDenied = mediaDenied
         state.quiet = phoneQuiet
+        state.ringing = ringing
         onChange(state)
     }
 

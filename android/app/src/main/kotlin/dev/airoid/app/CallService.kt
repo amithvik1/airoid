@@ -63,6 +63,7 @@ class CallService : Service() {
             return START_NOT_STICKY
         }
         link.hold(this)
+        if (intent?.getBooleanExtra(Find.STOP, false) == true) Find.stop(this)
         // No state: started to keep the link, not for a call.
         intent?.getStringExtra("state")?.let { call(it, intent.getStringExtra("number")) }
         return START_STICKY
@@ -97,6 +98,7 @@ class CallService : Service() {
     }
 
     override fun onDestroy() {
+        Find.stop(this)
         link.onCommand = {}
         unregisterReceiver(battery)
         texts.close()
@@ -138,6 +140,7 @@ class CallService : Service() {
                 }
                 "mirror-start" -> MirrorService.ask(this)
                 "mirror-stop" -> stopService(Intent(this, MirrorService::class.java))
+                "ring" -> if (message.optString("on") == "1") Find.start(this) else Find.stop(this)
                 "hold" -> CallMuter.hold(message.optString("on") == "1")
                 "media" -> Remote.media(this, message.optString("do"))
                 "set-dnd" -> Remote.quiet(this, message.optString("on") == "1")

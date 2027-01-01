@@ -236,12 +236,8 @@ struct SettingsView: View {
             ScrollView {
             VStack(spacing: 0) {
                 row("Appearance") {
-                    Picker("Appearance", selection: Bindable(Look.shared).mode) {
-                        Text("System").tag("system")
-                        Text("Light").tag("light")
-                        Text("Dark").tag("dark")
-                    }
-                    .pickerStyle(.segmented).labelsHidden().fixedSize()
+                    Segments(label: "Appearance", options: [("system", "System"), ("light", "Light"), ("dark", "Dark")],
+                             selection: Bindable(Look.shared).mode)
                 }
                 row("Accent colour") { accents }
                 row("Ringtone") {
@@ -384,6 +380,7 @@ private struct AddonRow: View {
 /// A title, what belongs next to it, and what is under it.
 struct Page<Accessory: View, Content: View>: View {
     let title: String
+    private var back: (() -> Void)?  // a page opened from a list: an arrow before its title, and Escape
     @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
 
@@ -393,10 +390,20 @@ struct Page<Accessory: View, Content: View>: View {
         self.content = content()
     }
 
+    // Not an initialiser parameter: there it swallowed the accessory's braces on every page.
+    func onBack(_ action: @escaping () -> Void) -> Self {
+        var page = self
+        page.back = action
+        return page
+    }
+
     var body: some View {
         VStack(alignment: .leading, spacing: 12) {
             HStack {
-                Text(title).font(.system(size: 20, weight: .semibold))
+                if let back {
+                    CircleButton(symbol: "chevron.left", label: "Back", action: back).keyboardShortcut(.cancelAction)
+                }
+                Text(title).font(.system(size: 20, weight: .semibold)).lineLimit(1)
                 Spacer()
                 accessory
             }
