@@ -10,6 +10,7 @@ struct HomeView: View {
         Page("Home") {
             HStack(spacing: 8) {
                 if let note = model.clipboardNote { Text(note).font(.system(size: 12)).foregroundStyle(Color.muted) }
+                Button("Mirror screen") { model.mirror() }
                 Button("Send clipboard") { model.copyToPhone() }
                 Button("Send files\u{2026}") { model.chooseFiles() }
             }

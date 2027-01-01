@@ -1,3 +1,11 @@
+import Foundation
+
+/// Where adb is installed on this Mac, if it is.
+public func adbPath() -> String? {
+    [URL.homeDirectory.appending(path: "Library/Android/sdk/platform-tools/adb").path,
+     "/opt/homebrew/bin/adb", "/usr/local/bin/adb"].first(where: FileManager.default.isExecutableFile)
+}
+
 /// Picks the phone out of `adb devices -l`: the one of the paired model, else the only one.
 public func adbSerial(in listing: String, model: String) -> String? {
     let devices = listing.split(separator: "\n").map { $0.split(separator: " ").map(String.init) }

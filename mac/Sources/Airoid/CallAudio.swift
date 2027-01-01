@@ -80,9 +80,7 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         guard AVCaptureDevice.authorizationStatus(for: .audio) == .authorized else {
             throw Problem("Allow Airoid to use the microphone in System Settings.")
         }
-        let paths = [URL.homeDirectory.appending(path: "Library/Android/sdk/platform-tools/adb").path,
-                     "/opt/homebrew/bin/adb", "/usr/local/bin/adb"]
-        guard let adb = paths.first(where: FileManager.default.isExecutableFile) else {
+        guard let adb = adbPath() else {
             throw Problem("Install adb to hear calls on this Mac.")
         }
         guard let serial = adbSerial(in: try run(adb, ["devices", "-l"]), model: model) else {

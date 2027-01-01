@@ -5,7 +5,7 @@ import SwiftUI
 import UniformTypeIdentifiers
 
 enum Section: String, CaseIterable {
-    case home = "Home", keypad = "Keypad", recents = "Recents", contacts = "Contacts", files = "Files", settings = "Settings"
+    case home = "Home", keypad = "Keypad", recents = "Recents", contacts = "Contacts", messages = "Messages", files = "Files", settings = "Settings"
 
     var symbol: String {
         switch self {
@@ -13,6 +13,7 @@ enum Section: String, CaseIterable {
         case .keypad: "circle.grid.3x3.fill"
         case .recents: "clock"
         case .contacts: "person.2"
+        case .messages: "message"
         case .files: "arrow.up.arrow.down"
         case .settings: "gearshape"
         }
@@ -128,6 +129,7 @@ struct MainView: View {
             case .keypad: KeypadView(model: model, number: $number)
             case .recents: RecentsView(model: model) { person = $0 }
             case .contacts: ContactsView(model: model) { person = $0 }
+            case .messages: MessagesView(model: model)
             case .files: FilesView(model: model)
             case .settings: SettingsView(model: model)
             }

@@ -57,7 +57,7 @@ private func folder() -> URL { FileManager.default.temporaryDirectory.appending(
 
 private func start(_ directory: URL) async throws -> (Server, Box) {
     let box = Box()
-    let server = try Server(folder: directory) { box.state = $0 }
+    let server = try Server(folder: directory, power: { nil }) { box.state = $0 }  // no extra message
     try server.start(advertise: false)
     for _ in 0..<100 where box.state.port == 0 { try await Task.sleep(for: .milliseconds(50)) }
     return (server, box)
@@ -256,4 +256,49 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     try await socket.send(.string(#"{"type":"phone","label":"realme Narzo","battery":"85","charging":"1"}"#))
     while box.state.battery == nil { try await Task.sleep(for: .milliseconds(20)) }
     #expect(box.state.title == "realme Narzo" && box.state.battery == 85 && box.state.charging)
+}
+
+@Test(.timeLimit(.minutes(1))) func thePhoneIsToldTheMacsCharge() async throws {
+    let box = Box(), level = OSAllocatedUnfairLock(initialState: "80")
+    let server = try Server(folder: folder(), power: { ["type": "mac", "battery": level.withLock { $0 }] }) { box.state = $0 }
+    try server.start(advertise: false)
+    defer { server.stop() }
+    while box.state.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: try #require(query.first { $0.name == "fp" }?.value))
+    let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
+
+    func charge() async throws -> String {
+        while true {
+            if case .string(let message) = try await socket.receive(), message.contains("battery") { return message }
+        }
+    }
+    #expect(try await charge().contains("80"), "on connecting")
+    level.withLock { $0 = "79" }
+    #expect(try await charge().contains("79"), "when it changes")
+}
+
+@Test(.timeLimit(.minutes(1))) func textMessagesAreGroupedByWhoTheyAreWith() async throws {
+    let (server, box) = try await start(folder())
+    defer { server.stop() }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: try #require(query.first { $0.name == "fp" }?.value))
+    let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
+
+    func send(_ message: [String: String]) async throws {
+        try await socket.send(.string(String(decoding: try JSONEncoder().encode(message), as: UTF8.self)))
+    }
+    try await send(["type": "sms", "denied": "1"])
+    while box.state.textsAllowed == nil { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(box.state.textsAllowed == false)
+
+    try await send(["type": "contacts", "first": "1", "list": "Meera\t98765 43210\n"])
+    try await send(["type": "sms", "first": "1", "list": #"[{"from":"+919876543210","body":"hi","date":1000,"sent":false},{"from":"VM-BANK","body":"code 42","date":3000,"sent":false}]"#])
+    try await send(["type": "sms", "list": #"[{"from":"9876543210","body":"hello","date":2000,"sent":true}]"#])
+    while box.state.conversations.map(\.messages.count) != [1, 2] { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(box.state.textsAllowed == true)
+    #expect(box.state.conversations.map(\.name) == ["", "Meera"])
+    #expect(box.state.conversations[1].messages.map(\.body) == ["hi", "hello"])
 }

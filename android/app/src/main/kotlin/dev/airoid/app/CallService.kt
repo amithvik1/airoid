@@ -40,6 +40,7 @@ class CallService : Service() {
 
     private val link by lazy { MacLink.get(this) }
     private val main = Handler(Looper.getMainLooper())
+    private val texts by lazy { SmsMirror(this, link) }
     private var number = ""
     private var name = ""
 
@@ -90,6 +91,7 @@ class CallService : Service() {
     override fun onDestroy() {
         link.onCommand = {}
         unregisterReceiver(battery)
+        texts.stop()
         Files.disconnected(this)
         link.release(this)
         super.onDestroy()
@@ -108,8 +110,12 @@ class CallService : Service() {
                 "end" -> telecom.endCall()
                 "dial" -> dial(telecom, message.optString("number"))
                 "contacts" -> sendContacts()
+                "sms" -> texts.send()
                 "file", "chunk", "file-end", "file-done", "file-failed" -> Files.receive(this, message)
-                "disconnected" -> Files.disconnected(this)
+                "disconnected" -> {
+                    Files.disconnected(this)
+                    texts.stop()
+                }
                 "dtmf" -> CallMuter.tone(message.optString("digit"))
                 "mute" -> CallMuter.wanted = message.optString("on") == "1"
             }

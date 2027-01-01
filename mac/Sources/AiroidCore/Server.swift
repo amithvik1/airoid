@@ -18,6 +18,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var recents: [Recent] = []  // newest first
         public var transfers: [Transfer] = []  // newest first
         public var dialProblem: String?
+        public var conversations: [Conversation] = []  // the phone's texts, latest first
+        public var textsAllowed: Bool?  // nil until the phone has answered
         public init() {}
     }
 
@@ -53,6 +55,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         return true
     }, changed: { [weak self] in self?.publish() })
     private var dialProblem: String?
+    private var texts: [Sms] = []
+    private var textsAllowed: Bool?
     private var dialling: UUID?  // a dial the phone has not confirmed yet
     private let addressFile: URL  // the phone's last IP address
     private var waiting: DispatchSourceTimer?
@@ -69,11 +73,15 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var label = ""
     private var battery: Int?
     private var charging = false
+    private let power: @Sendable () -> [String: String]?
+    private var sentPower: [String: String]?  // what this phone was last told
 
     public init(folder: URL, downloads: URL = .downloadsDirectory,
+                power: @escaping @Sendable () -> [String: String]? = { macPower() },
                 onClipboard: @escaping @Sendable (String) -> Void = { _ in },
                 onNotification: @escaping @Sendable (Note) -> Void = { _ in },
                 onChange: @escaping @Sendable (State) -> Void) throws {
+        self.power = power
         self.onClipboard = onClipboard
         self.onNotification = onNotification
         self.downloads = downloads
@@ -128,7 +136,10 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         if waiting != nil { return }
         let timer = DispatchSource.makeTimerSource(queue: queue)
         timer.schedule(deadline: .now() + 1, repeating: 3)
-        timer.setEventHandler { [weak self] in self?.nudge() }
+        timer.setEventHandler { [weak self] in
+            self?.nudge()
+            self?.sendPower()
+        }
         timer.resume()
         waiting = timer
     }
@@ -153,6 +164,13 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         connection.send(content: Data([0]), completion: .contentProcessed { _ in connection.cancel() })
     }
 
+    /// Tells the phone the Mac's charge when it connects, and again when it changes.
+    private func sendPower() {
+        guard let phone, let now = power(), now != sentPower else { return }
+        sentPower = now
+        send(now, on: phone)
+    }
+
     public func stop() {
         queue.sync {
             waiting?.cancel()
@@ -165,6 +183,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         queue.async {
             self.pairing.forget()
             self.rows = []
+            self.texts = []
+            self.textsAllowed = nil
             self.setContacts()
             try? FileManager.default.removeItem(at: self.addressFile)
             self.phone?.cancel()
@@ -265,6 +285,12 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         queue.async { self.files.clear() }
     }
 
+    public func requestMessages() {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "sms"], on: phone) }
+        }
+    }
+
     public func requestContacts() {
         queue.async {
             if let phone = self.phone { self.send(["type": "contacts"], on: phone) }
@@ -289,6 +315,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
 
     private func handle(_ message: [String: String]) {
         if message["type"] == "contacts" { return add(contacts: message) }
+        if message["type"] == "sms" { return add(texts: message) }
         if message["type"] == "clipboard" {
             if let text = message["text"], !text.isEmpty { onClipboard(text) }
             return
@@ -350,6 +377,15 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         publish()
     }
 
+    /// Comes in parts, like the contacts; "denied" means the phone's user has not allowed it.
+    private func add(texts message: [String: String]) {
+        textsAllowed = message["denied"] == nil
+        if message["first"] != nil || message["denied"] != nil { texts = [] }
+        let part = (try? JSONDecoder().decode([Sms].self, from: Data((message["list"] ?? "[]").utf8))) ?? []
+        texts += part.prefix(max(0, 500 - texts.count))
+        publish()
+    }
+
     private func setContacts() {
         contacts = Self.people(rows)
         names = [:]
@@ -389,6 +425,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
                   (try? self.pairing.admit(fingerprint: fingerprint, token: message["token"])) == true
             else { return connection.cancel() }
             self.phone?.cancel()
+            self.texts = []
+            self.textsAllowed = nil
             self.files.disconnected()  // half a file does not carry over to a new connection
             self.phone = connection
             if case .hostPort(let host, _) = connection.currentPath?.remoteEndpoint {
@@ -398,6 +436,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.label = ""  // until this phone says
             self.battery = nil
             self.send(["type": "ok", "name": Host.current().localizedName ?? "Mac"], on: connection)
+            self.sentPower = nil
+            self.sendPower()
             self.listen(on: connection)
             self.send(["type": "contacts"], on: connection)  // names for numbers, before the first call
             self.publish()
@@ -444,6 +484,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             return recent
         }
         state.dialProblem = dialProblem
+        state.conversations = Self.conversations(texts, name: name(of:))
+        state.textsAllowed = textsAllowed
         onChange(state)
     }
 

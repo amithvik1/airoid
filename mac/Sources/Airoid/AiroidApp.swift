@@ -11,6 +11,7 @@ final class Model {
     private let popup = CallPopup()
     private var audio: CallAudio?
     private let banners = Banners()
+    private let mirroring = Mirror()
     var notes: [Server.Note] = []  // the phone's latest notifications, newest first; never saved
     var clipboardNote: String?  // what happened to the last "send clipboard"
     var audioProblem: String?
@@ -49,6 +50,8 @@ final class Model {
         }
     }
 
+    func mirror() { mirroring.open(model: state.phoneName, title: state.title) }
+
     func copyToPhone() {
         let text = NSPasteboard.general.string(forType: .string) ?? ""
         if !state.connected { clipboardNote = "No phone connected" }
@@ -79,6 +82,7 @@ final class Model {
     }
     func dial(_ number: String, name: String = "") { server?.dial(number, name: name) }
     func loadContacts() { server?.requestContacts() }
+    func loadMessages() { server?.requestMessages() }
     func clearRecents() { server?.clearRecents() }
     func send(_ files: [URL]) { server?.send(files: files) }
     func clearTransfers() { server?.clearTransfers() }
@@ -162,6 +166,7 @@ struct AiroidApp: App {
             OpenWindowButton(title: "Open Airoid") {}
             OpenWindowButton(title: "Settings…") { model.section = .settings }
             if model.state.connected {
+                Button("Mirror Phone Screen") { model.mirror() }
                 Button("Send Files…") { model.chooseFiles() }
                 Button("Send Clipboard to Phone") { model.copyToPhone() }
             }

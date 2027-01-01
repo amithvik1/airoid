@@ -113,6 +113,14 @@ background apps). Mac -> phone: menu bar or the Home block (`copyToPhone`); writ
 app may first need "Allow restricted settings" in App info). From the Mac banner the owner can reply or clear on the phone;
 Mac notifications are not sent to the phone. Calls, ongoing ones and group summaries are left out (`mirrored`).
 
+**Text messages** are read-only on the Mac (`SmsMirror.kt` -> `MessagesView`): the latest 200 SMS, sent when the Mac opens
+Messages and again on changes, never saved. `READ_SMS` is opt-in from the phone's menu. RCS chats are not readable.
+
+**Screen mirroring** is scrcpy (`brew install scrcpy`), launched by `Mirror.swift` over adb with `--no-audio` so it cannot take
+call sound, and with `ADB` set so it does not restart the adb server under a call.
+
+**Mac battery** is sent to the phone (`Power.swift`, `{"type":"mac"}`) when it connects and changes.
+
 The Mac window opens on `HomeView` (phone notifications and latest calls; it must not repeat the sidebar's items); the sidebar's foot shows the phone's own name and charge.
 `phoneName` stays the model code because adb matching uses it; `State.title` is what to show.
 
@@ -128,7 +136,7 @@ Answered on phone: phone or earbuds.
 
 ## Constraints
 
-- No root, no Shizuku. adb (wireless debugging) is used for call audio only, because nothing else works.
+- No root, no Shizuku. adb (wireless debugging) is used only for call audio, because nothing else works, and screen mirroring.
 - Distribution: GitHub APK / F-Droid, not Google Play (so call log permission is usable).
 - No paid Apple Developer account and none planned: Mac builds are unsigned/un-notarized,
   so the README must explain the Gatekeeper override or building from source.

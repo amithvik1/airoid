@@ -59,11 +59,12 @@ private func matches(_ search: String, _ name: String, _ numbers: [String]) -> B
 
 struct SearchField: View {
     @Binding var text: String
+    var prompt = "Name or number"
 
     var body: some View {
         HStack(spacing: 6) {
             Image(systemName: "magnifyingglass").foregroundStyle(Color.muted)
-            TextField("Name or number", text: $text).textFieldStyle(.plain)
+            TextField(prompt, text: $text).textFieldStyle(.plain)
         }
         .font(.system(size: 13))
         .padding(.horizontal, 8).padding(.vertical, 5)

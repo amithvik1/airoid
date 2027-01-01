@@ -28,6 +28,7 @@ import android.widget.Toast
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import org.json.JSONObject
 
 /** The phone screens of docs/design/ui.html. */
 class MainActivity : Activity() {
@@ -128,7 +129,7 @@ class MainActivity : Activity() {
         wave.on = connected
         title.setText(state)
         detail.text = when {
-            connected -> link.macName
+            connected -> listOfNotNull(link.macName, macBattery()).joinToString("\n")
             unpaired -> getString(R.string.pair_detail)
             else -> getString(R.string.looking_detail)
         }
@@ -139,6 +140,10 @@ class MainActivity : Activity() {
         bar.navigationIcon?.setTint(getColor(R.color.teal))
         drawer.setDrawerLockMode(if (unpaired) DrawerLayout.LOCK_MODE_LOCKED_CLOSED else DrawerLayout.LOCK_MODE_UNLOCKED)
         fillMenu(state, connected)
+    }
+
+    private fun macBattery() = link.macPower?.let { (level, plugged) ->
+        getString(if (plugged) R.string.mac_battery_plugged else R.string.mac_battery, level)
     }
 
     private class Entry(val icon: Int, val title: Int, val detail: Int, val action: () -> Unit)
@@ -156,6 +161,7 @@ class MainActivity : Activity() {
                 setPadding(0, dp(12), 0, dp(2))
             })
             addView(text(14f, R.color.teal).apply { setText(state) })
+            if (connected) macBattery()?.let { battery -> addView(text(14f, R.color.muted).apply { text = battery }) }
         })
         if (connected) group(R.string.group_send,
             Entry(R.drawable.ic_send_file, R.string.send_file, R.string.send_file_detail) { pickFiles() },
@@ -164,10 +170,14 @@ class MainActivity : Activity() {
             })
         val listening = getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this@MainActivity, NotificationMirror::class.java))
+        val reading = checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
         group(R.string.group_setup, *listOfNotNull(
             if (connected) null else Entry(R.drawable.ic_search, R.string.search_again, R.string.looking_detail) { link.search() },
             Entry(R.drawable.ic_notices, R.string.notices, if (listening) R.string.notices_on else R.string.notices_off) {
                 startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            },
+            Entry(R.drawable.ic_messages, R.string.texts, if (reading) R.string.texts_on else R.string.notices_off) {
+                if (reading) openAppSettings() else requestPermissions(arrayOf(Manifest.permission.READ_SMS), 4)
             },
             if (Build.VERSION.SDK_INT >= 33) Entry(R.drawable.ic_tile, R.string.add_tile, R.string.add_tile_detail) { addTile() } else null,
             Entry(R.drawable.ic_scan, if (connected) R.string.pair_other else R.string.scan_new, R.string.pair_detail_short) { scan() },
@@ -244,13 +254,22 @@ class MainActivity : Activity() {
 
     // Asks for one thing after the other; a refusal stops there and the row stays.
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
+        if (requestCode == 4) {
+            // Refused, or blocked for a sideloaded app: only the settings page can allow it then.
+            if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) openAppSettings()
+            else link.onCommand(JSONObject().put("type", "sms"))
+            return
+        }
         if (requestCode != 2) return
         if (missing().isEmpty() && !unrestricted()) allowCalls()
         else if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) {
             // Android stops asking after two refusals; the settings page still works.
-            startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
+            openAppSettings()
         }
     }
+
+    private fun openAppSettings() =
+        startActivity(Intent(Settings.ACTION_APPLICATION_DETAILS_SETTINGS, Uri.parse("package:$packageName")))
 
     override fun onStart() {
         super.onStart()

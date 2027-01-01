@@ -40,4 +40,8 @@
     <string name="pair_detail_short">Scan its code</string>
     <string name="group_send">Send</string>
     <string name="group_setup">Settings</string>
+    <string name="mac_battery">Mac battery %1$d%%</string>
+    <string name="mac_battery_plugged">Mac battery %1$d%%, plugged in</string>
+    <string name="texts">Text messages</string>
+    <string name="texts_on">Readable on your Mac</string>
 </resources>

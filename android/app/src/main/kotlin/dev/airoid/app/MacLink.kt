@@ -70,6 +70,10 @@ class MacLink private constructor(private val context: Context) {
         search()
     }
 
+    /** The Mac's charge, and whether it is plugged in. Null until it says, or if it has no battery. */
+    var macPower: Pair<Int, Boolean>? = null
+        private set
+
     val macName: String get() = prefs.getString("name", null).orEmpty()
 
     val paired: Boolean get() = prefs.getString("fp", null) != null
@@ -113,6 +117,7 @@ class MacLink private constructor(private val context: Context) {
         // close() sends what is still queued, such as the end of a call.
         socket?.let { if (state == R.string.connected) it.close(1000, null) else it.cancel() }
         socket = null
+        macPower = null
         resolving = false // a lookup that never answers must not block the next
         guessing = false
         if (paired) state = R.string.looking
@@ -197,6 +202,10 @@ class MacLink private constructor(private val context: Context) {
                 main.post {
                     val reply = runCatching { JSONObject(text) }.getOrNull()
                     if (socket !== webSocket || reply == null) return@post
+                    if (reply.optString("type") == "mac") {
+                        macPower = reply.optString("battery").toIntOrNull()?.let { it.coerceIn(0, 100) to (reply.optString("charging") == "1") }
+                        return@post onState(state)
+                    }
                     if (reply.optString("type") != "ok") return@post onCommand(reply)
                     main.removeCallbacks(retry)
                     prefs.edit().remove("token").putString("name", reply.optString("name").take(60))
@@ -217,6 +226,7 @@ class MacLink private constructor(private val context: Context) {
         main.post {
             if (socket !== webSocket) return@post
             socket = null
+            macPower = null
             guessing = false
             onCommand(JSONObject().put("type", "disconnected"))
             // Without the Mac the phone's own mic must work again.
