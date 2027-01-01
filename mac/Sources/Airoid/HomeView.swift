@@ -111,16 +111,21 @@ private struct NoteRow: View {
 /// What the phone is playing. Asks it every two seconds, and only while this is on screen.
 struct MediaPlayer: View {
     let model: Model
+    var menu = false  // smaller, rounder and tinted in the menu bar's panel
     @State private var probe = NSView()
+
+    private var side: CGFloat { menu ? 24 : 28 }
+    private var art: CGFloat { menu ? 36 : 44 }
+    private var corner: CGFloat { menu ? 10 : 6 }
 
     var body: some View {
         let playing = model.state.media
         return HStack(spacing: 8) {
-            if let art = playing?.art, let image = NSImage(data: art) {
-                Image(nsImage: image).resizable().frame(width: 44, height: 44).clipShape(RoundedRectangle(cornerRadius: 6))
+            if let cover = playing?.art, let image = NSImage(data: cover) {
+                Image(nsImage: image).resizable().frame(width: art, height: art).clipShape(RoundedRectangle(cornerRadius: corner))
             } else {
-                Image(systemName: "music.note").foregroundStyle(Color.muted).frame(width: 44, height: 44)
-                    .background(Color.raised, in: RoundedRectangle(cornerRadius: 6))
+                Image(systemName: "music.note").foregroundStyle(Color.muted).frame(width: art, height: art)
+                    .background(Color.raised, in: RoundedRectangle(cornerRadius: corner))
             }
             VStack(alignment: .leading, spacing: 2) {
                 Text(playing?.title ?? (model.state.mediaDenied ? "Not allowed yet" : "Nothing playing"))
@@ -130,15 +135,16 @@ struct MediaPlayer: View {
             }
             .frame(maxWidth: .infinity, alignment: .leading)
             Group {
-                CircleButton(symbol: "backward.fill", label: "Previous") { model.media("previous") }
+                CircleButton(symbol: "backward.fill", label: "Previous", size: side) { model.media("previous") }
                 CircleButton(symbol: playing?.playing == true ? "pause.fill" : "play.fill",
-                             label: playing?.playing == true ? "Pause" : "Play") { model.media("toggle") }
-                CircleButton(symbol: "forward.fill", label: "Next") { model.media("next") }
+                             label: playing?.playing == true ? "Pause" : "Play", size: side) { model.media("toggle") }
+                CircleButton(symbol: "forward.fill", label: "Next", size: side) { model.media("next") }
             }
             .disabled(playing == nil)
         }
         .padding(10)
-        .modifier(Panel())
+        .background(menu ? Color(hex: 0xFF8FC7).opacity(0.18) : .surface, in: RoundedRectangle(cornerRadius: menu ? 18 : 10, style: .continuous))
+        .overlay(RoundedRectangle(cornerRadius: menu ? 18 : 10, style: .continuous).strokeBorder(menu ? .clear : Color.line))
         .background(Probe(view: probe))
         .task {
             while !Task.isCancelled {
