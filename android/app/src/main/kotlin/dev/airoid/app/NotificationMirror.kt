@@ -53,6 +53,7 @@ class NotificationMirror : NotificationListenerService() {
     private val sent = LinkedHashMap<String, String>() // apps re-post the same one on every update
 
     override fun onNotificationPosted(posted: StatusBarNotification) {
+        if (!Share.on(this, Share.NOTICES) || !Share.showsApp(this, posted.packageName)) return
         val note = posted.notification
         val title = note.extras.getCharSequence(Notification.EXTRA_TITLE)
         val text = note.extras.getCharSequence(Notification.EXTRA_BIG_TEXT) ?: note.extras.getCharSequence(Notification.EXTRA_TEXT)

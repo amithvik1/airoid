@@ -26,7 +26,9 @@ class SmsMirror(private val context: Context, private val link: MacLink) {
     }
 
     fun send() {
-        if (context.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+        if (!Share.on(context, Share.TEXTS) ||
+            context.checkSelfPermission(Manifest.permission.READ_SMS) != PackageManager.PERMISSION_GRANTED) {
+            stop()
             return link.send(JSONObject().put("type", "sms").put("denied", "1"))
         }
         if (!watching) {

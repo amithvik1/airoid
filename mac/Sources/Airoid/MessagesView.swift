@@ -34,7 +34,7 @@ struct MessagesView: View {
     private var empty: String {
         if !search.isEmpty { return "No match." }
         if !model.state.connected { return "They appear once your phone is connected." }
-        if model.state.textsAllowed == false { return "On your phone, open Airoid\u{2019}s menu and tap Text messages to allow them." }
+        if model.state.textsAllowed == false { return "On your phone, open Airoid\u{2019}s menu and turn on Text messages." }
         return model.state.textsAllowed == nil ? "Asking your phone\u{2026}" : "No text messages."
     }
 

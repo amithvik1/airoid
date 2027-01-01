@@ -85,8 +85,12 @@ class CallService : Service() {
         }
     }
 
-    private fun report(state: String) =
-        link.report(JSONObject().put("type", "call").put("state", state).put("name", name).put("number", number))
+    // Switched off, the Mac only ever hears that there is no call.
+    private fun report(state: String) {
+        val shared = Share.on(this, Share.CALLS)
+        link.report(JSONObject().put("type", "call").put("state", if (shared) state else "idle")
+            .put("name", if (shared && Share.on(this, Share.CONTACTS)) name else "").put("number", if (shared) number else ""))
+    }
 
     override fun onDestroy() {
         link.onCommand = {}
@@ -101,6 +105,10 @@ class CallService : Service() {
     private fun command(message: JSONObject) {
         val telecom = getSystemService(TelecomManager::class.java)
         val type = message.optString("type")
+        if (!Share.on(this, Share.CALLS) && type in setOf("answer", "end", "dial", "dtmf", "mute")) {
+            if (type == "dial") dialFailed()
+            return
+        }
         try {
             when (type) {
                 "answer" -> telecom.acceptRingingCall()
@@ -115,7 +123,10 @@ class CallService : Service() {
                 "disconnected" -> {
                     Files.disconnected(this)
                     texts.stop()
+                    stopService(Intent(this, MirrorService::class.java))
                 }
+                "mirror-start" -> MirrorService.ask(this)
+                "mirror-stop" -> stopService(Intent(this, MirrorService::class.java))
                 "dtmf" -> CallMuter.tone(message.optString("digit"))
                 "mute" -> CallMuter.wanted = message.optString("on") == "1"
             }
@@ -154,9 +165,11 @@ class CallService : Service() {
         link.send(JSONObject().put("type", "call").put("state", "idle").put("failed", "1"))
 
     private fun sendContacts() {
-        if (checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
+        val shared = Share.on(this, Share.CONTACTS)
+        if (shared && checkSelfPermission(Manifest.permission.READ_CONTACTS) != PackageManager.PERMISSION_GRANTED) return
         thread {
-            val parts = contactParts(readContacts())
+            // Switched off: an empty list, so the Mac drops what it had.
+            val parts = contactParts(if (shared) readContacts() else emptyList())
             main.post {
                 parts.forEachIndexed { index, part ->
                     val message = JSONObject().put("type", "contacts").put("list", part)

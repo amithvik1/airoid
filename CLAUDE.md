@@ -116,12 +116,17 @@ Mac notifications are not sent to the phone. Calls, ongoing ones and group summa
 **Text messages** are read-only on the Mac (`SmsMirror.kt` -> `MessagesView`): the latest 200 SMS, sent when the Mac opens
 Messages and again on changes, never saved. `READ_SMS` is opt-in from the phone's menu. RCS chats are not readable.
 
-**Screen mirroring** is scrcpy (`brew install scrcpy`), launched by `Mirror.swift` over adb with `--no-audio` so it cannot take
+**What is shared** is switched per feature in the phone's menu (`Share.kt`: calls, contacts, texts, notifications), and
+notifications per app (all except / only these, `NotificationAppsActivity`).
+
+**Screen mirroring** comes two ways, both in the Mac sidebar. Plain: view only over Wi-Fi, no debugging (`MirrorService.kt`
+MediaProjection H.264 in binary WebSocket messages -> `ScreenMirror.swift`); Android asks the user every time.
+**Advanced** is scrcpy (`brew install scrcpy`), launched by `Mirror.swift` over adb with `--no-audio` so it cannot take
 call sound, and with `ADB` set so it does not restart the adb server under a call.
 
 **Mac battery** is sent to the phone (`Power.swift`, `{"type":"mac"}`) when it connects and changes.
 
-The Mac window opens on `HomeView` (phone notifications and latest calls; it must not repeat the sidebar's items); the sidebar's foot shows the phone's own name and charge.
+The sidebar holds the pages and the actions (mirroring, clipboard, files). The Mac window opens on `HomeView` (phone notifications and latest calls; it must not repeat the sidebar's items); the sidebar's foot shows the phone's own name and charge.
 `phoneName` stays the model code because adb matching uses it; `State.title` is what to show.
 
 **Audio rule:** voice follows where the call was answered. Answered on Mac: Mac.

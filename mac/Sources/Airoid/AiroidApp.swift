@@ -12,6 +12,7 @@ final class Model {
     private var audio: CallAudio?
     private let banners = Banners()
     private let mirroring = Mirror()
+    private let screen = ScreenMirror()
     var notes: [Server.Note] = []  // the phone's latest notifications, newest first; never saved
     var clipboardNote: String?  // what happened to the last "send clipboard"
     var audioProblem: String?
@@ -32,6 +33,13 @@ final class Model {
             }, onNotification: { [weak self] note in
                 Banners.show(note)
                 Task { @MainActor in self?.keep(note) }
+            }, onVideo: { [weak self] data in
+                // The main queue, not a task: pictures must stay in order.
+                DispatchQueue.main.async {
+                    MainActor.assumeIsolated {
+                        if let data { self?.screen.show(data) } else { self?.screen.end() }
+                    }
+                }
             }) { [weak self] state in
                 Task { @MainActor in
                     guard let self else { return }
@@ -50,7 +58,11 @@ final class Model {
         }
     }
 
-    func mirror() { mirroring.open(model: state.phoneName, title: state.title) }
+    func mirror() {
+        screen.open(title: state.title) { [weak self] in self?.server?.mirrorScreen(false) }
+        server?.mirrorScreen(true)
+    }
+    func mirrorAdvanced() { mirroring.open(model: state.phoneName, title: state.title) }
 
     func copyToPhone() {
         let text = NSPasteboard.general.string(forType: .string) ?? ""
@@ -166,7 +178,8 @@ struct AiroidApp: App {
             OpenWindowButton(title: "Open Airoid") {}
             OpenWindowButton(title: "Settings…") { model.section = .settings }
             if model.state.connected {
-                Button("Mirror Phone Screen") { model.mirror() }
+                Button("Mirror Screen") { model.mirror() }
+                Button("Advanced Mirroring") { model.mirrorAdvanced() }
                 Button("Send Files…") { model.chooseFiles() }
                 Button("Send Clipboard to Phone") { model.copyToPhone() }
             }

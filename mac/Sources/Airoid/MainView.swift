@@ -65,6 +65,18 @@ struct MainView: View {
     private var rail: some View {
         VStack(alignment: .leading, spacing: 2) {
             ForEach(Section.allCases.dropLast(), id: \.self) { item($0) }
+            Rectangle().fill(Color.line).frame(height: 1).padding(.vertical, 8)
+            Group {
+                action("Mirror screen", "rectangle.on.rectangle") { model.mirror() }
+                action("Advanced mirroring", "cursorarrow.rays") { model.mirrorAdvanced() }
+                action("Send clipboard", "doc.on.clipboard") { model.copyToPhone() }
+                action("Send files\u{2026}", "paperplane") { model.chooseFiles() }
+            }
+            .disabled(!model.state.connected)
+            .opacity(model.state.connected ? 1 : 0.4)
+            if let note = model.clipboardNote {
+                Text(note).font(.system(size: 11)).foregroundStyle(Color.muted).padding(.horizontal, 8)
+            }
             Spacer()
             item(.settings)
             Rectangle().fill(Color.line).frame(height: 1).padding(.vertical, 8)
@@ -105,10 +117,15 @@ struct MainView: View {
 
     private func item(_ section: Section) -> some View {
         let here = model.section == section
-        return Button { model.section = section } label: {
+        return action(section.rawValue, section.symbol, here: here) { model.section = section }
+            .accessibilityAddTraits(here ? .isSelected : [])
+    }
+
+    private func action(_ title: String, _ symbol: String, here: Bool = false, _ run: @escaping () -> Void) -> some View {
+        Button(action: run) {
             HStack(spacing: 8) {
-                Image(systemName: section.symbol).frame(width: 18).foregroundStyle(Color.teal)
-                Text(section.rawValue)
+                Image(systemName: symbol).frame(width: 18).foregroundStyle(Color.teal)
+                Text(title)
             }
             .font(.system(size: 13))
             .frame(maxWidth: .infinity, alignment: .leading)
@@ -117,7 +134,6 @@ struct MainView: View {
             .contentShape(Rectangle())
         }
         .buttonStyle(PressStyle())
-        .accessibilityAddTraits(here ? .isSelected : [])
     }
 
     @ViewBuilder private var pane: some View {

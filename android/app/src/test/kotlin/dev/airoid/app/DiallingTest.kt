@@ -52,3 +52,12 @@ class MirrorTest {
         assertFalse(mirrored(own = false, flags = 0, category = null, title = "", text = " "))
     }
 }
+
+class ShareTest {
+    @Test fun appsAreLeftOutOrPickedOut() {
+        assertTrue(appShown("chat", onlyChosen = false, chosen = emptySet()))
+        assertFalse(appShown("chat", onlyChosen = false, chosen = setOf("chat")))
+        assertFalse(appShown("chat", onlyChosen = true, chosen = emptySet()))
+        assertTrue(appShown("chat", onlyChosen = true, chosen = setOf("chat")))
+    }
+}

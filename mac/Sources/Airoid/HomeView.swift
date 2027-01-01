@@ -8,15 +8,6 @@ struct HomeView: View {
     var body: some View {
         let calls = Array(model.state.recents.prefix(3))
         Page("Home") {
-            HStack(spacing: 8) {
-                if let note = model.clipboardNote { Text(note).font(.system(size: 12)).foregroundStyle(Color.muted) }
-                Button("Mirror screen") { model.mirror() }
-                Button("Send clipboard") { model.copyToPhone() }
-                Button("Send files\u{2026}") { model.chooseFiles() }
-            }
-            .buttonStyle(PillStyle())
-            .disabled(!model.state.connected)
-        } content: {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
                     heading("Notifications")

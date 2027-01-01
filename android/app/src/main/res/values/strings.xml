@@ -43,5 +43,19 @@
     <string name="mac_battery">Mac battery %1$d%%</string>
     <string name="mac_battery_plugged">Mac battery %1$d%%, plugged in</string>
     <string name="texts">Text messages</string>
-    <string name="texts_on">Readable on your Mac</string>
+    <string name="group_share">Share with your Mac</string>
+    <string name="calls">Calls</string>
+    <string name="calls_detail">Ring, answer and dial there</string>
+    <string name="contacts">Contacts</string>
+    <string name="contacts_detail">Names on your Mac</string>
+    <string name="texts_detail">Read them on your Mac</string>
+    <string name="choose_apps">Apps to show</string>
+    <string name="choose_apps_detail">Whose notifications reach your Mac</string>
+    <string name="apps_all_except">All except</string>
+    <string name="apps_only">Only these</string>
+    <string name="share_screen">Share screen</string>
+    <string name="share_screen_detail">Show this screen on your Mac</string>
+    <string name="mirroring">Your Mac is showing this screen</string>
+    <string name="mirror_asked">Your Mac wants to see this screen</string>
+    <string name="mirror_asked_detail">Tap to choose</string>
 </resources>

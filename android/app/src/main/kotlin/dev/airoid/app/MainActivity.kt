@@ -28,6 +28,7 @@ import android.widget.Toast
 import androidx.drawerlayout.widget.DrawerLayout
 import com.google.android.material.appbar.MaterialToolbar
 import com.google.android.material.button.MaterialButton
+import com.google.android.material.materialswitch.MaterialSwitch
 import org.json.JSONObject
 
 /** The phone screens of docs/design/ui.html. */
@@ -146,7 +147,7 @@ class MainActivity : Activity() {
         getString(if (plugged) R.string.mac_battery_plugged else R.string.mac_battery, level)
     }
 
-    private class Entry(val icon: Int, val title: Int, val detail: Int, val action: () -> Unit)
+    private class Entry(val icon: Int, val title: Int, val detail: Int, val on: Boolean? = null, val action: () -> Unit)
 
     private fun fillMenu(state: Int, connected: Boolean) = side.run {
         removeAllViews()
@@ -167,22 +168,49 @@ class MainActivity : Activity() {
             Entry(R.drawable.ic_send_file, R.string.send_file, R.string.send_file_detail) { pickFiles() },
             Entry(R.drawable.ic_clipboard, R.string.send_clipboard, R.string.send_clipboard_detail) {
                 startActivity(Intent(this@MainActivity, ClipActivity::class.java))
+            },
+            Entry(R.drawable.ic_screen, R.string.share_screen, R.string.share_screen_detail) {
+                startActivity(Intent(this@MainActivity, ScreenShareActivity::class.java))
             })
         val listening = getSystemService(NotificationManager::class.java)
             .isNotificationListenerAccessGranted(ComponentName(this@MainActivity, NotificationMirror::class.java))
-        val reading = checkSelfPermission(Manifest.permission.READ_SMS) == PackageManager.PERMISSION_GRANTED
+        val notices = listening && Share.on(context, Share.NOTICES)
+        group(R.string.group_share, *listOfNotNull(
+            toggle(R.drawable.ic_calls, R.string.calls, R.string.calls_detail, Share.on(context, Share.CALLS), Share.CALLS) {
+                if (missing().isNotEmpty()) allowCalls()
+            },
+            toggle(R.drawable.ic_contacts, R.string.contacts, R.string.contacts_detail,
+                Share.on(context, Share.CONTACTS) && granted(Manifest.permission.READ_CONTACTS), Share.CONTACTS, "contacts") {
+                if (!granted(Manifest.permission.READ_CONTACTS)) requestPermissions(arrayOf(Manifest.permission.READ_CONTACTS), 5)
+            },
+            toggle(R.drawable.ic_messages, R.string.texts, R.string.texts_detail,
+                Share.on(context, Share.TEXTS) && granted(Manifest.permission.READ_SMS), Share.TEXTS, "sms") {
+                if (!granted(Manifest.permission.READ_SMS)) requestPermissions(arrayOf(Manifest.permission.READ_SMS), 4)
+            },
+            toggle(R.drawable.ic_notices, R.string.notices, if (notices) R.string.notices_on else R.string.notices_off, notices, Share.NOTICES) {
+                if (!listening) startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
+            },
+            if (notices) Entry(R.drawable.ic_tile, R.string.choose_apps, R.string.choose_apps_detail) {
+                startActivity(Intent(this@MainActivity, NotificationAppsActivity::class.java))
+            } else null,
+        ).toTypedArray())
         group(R.string.group_setup, *listOfNotNull(
             if (connected) null else Entry(R.drawable.ic_search, R.string.search_again, R.string.looking_detail) { link.search() },
-            Entry(R.drawable.ic_notices, R.string.notices, if (listening) R.string.notices_on else R.string.notices_off) {
-                startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
-            },
-            Entry(R.drawable.ic_messages, R.string.texts, if (reading) R.string.texts_on else R.string.notices_off) {
-                if (reading) openAppSettings() else requestPermissions(arrayOf(Manifest.permission.READ_SMS), 4)
-            },
             if (Build.VERSION.SDK_INT >= 33) Entry(R.drawable.ic_tile, R.string.add_tile, R.string.add_tile_detail) { addTile() } else null,
             Entry(R.drawable.ic_scan, if (connected) R.string.pair_other else R.string.scan_new, R.string.pair_detail_short) { scan() },
         ).toTypedArray())
     }
+
+    private fun granted(permission: String) = checkSelfPermission(permission) == PackageManager.PERMISSION_GRANTED
+
+    /** A row with a switch. `push` is what to send the Mac again so that it follows. */
+    private fun toggle(icon: Int, title: Int, detail: Int, on: Boolean, what: String, push: String? = null, allow: () -> Unit) =
+        Entry(icon, title, detail, on) {
+            Share.set(this, what, !on)
+            if (!on) allow()
+            push?.let { link.onCommand(JSONObject().put("type", it)) }
+            show(link.state)
+        }
 
     /** A titled stack of rows: round at the ends of the stack, nearly square where they meet. */
     private fun LinearLayout.group(title: Int, vararg entries: Entry) {
@@ -194,7 +222,8 @@ class MainActivity : Activity() {
                 background = RippleDrawable(ColorStateList.valueOf(getColor(R.color.line)),
                     card(R.color.raised, if (i == 0) dp(24) else dp(6), if (i == entries.lastIndex) dp(24) else dp(6)), null)
                 isFocusable = true
-                setOnClickListener { drawer.closeDrawers(); entry.action() }
+                // A switch stays where it can be seen to change.
+                setOnClickListener { if (entry.on == null) drawer.closeDrawers(); entry.action() }
                 addView(ImageView(context).apply {
                     setImageResource(entry.icon)
                     setPadding(dp(9), dp(9), dp(9), dp(9))
@@ -206,6 +235,14 @@ class MainActivity : Activity() {
                     addView(text(16f, R.color.text).apply { setText(entry.title) })
                     addView(text(13f, R.color.muted).apply { setText(entry.detail) })
                 }, LinearLayout.LayoutParams(0, LinearLayout.LayoutParams.WRAP_CONTENT, 1f))
+                entry.on?.let { on ->
+                    addView(MaterialSwitch(context).apply {
+                        isChecked = on
+                        isClickable = false
+                        isFocusable = false
+                        contentDescription = getString(entry.title)
+                    })
+                }
             }
             addView(row, LinearLayout.LayoutParams(LinearLayout.LayoutParams.MATCH_PARENT, LinearLayout.LayoutParams.WRAP_CONTENT)
                 .apply { topMargin = if (i == 0) 0 else dp(2) })
@@ -254,10 +291,10 @@ class MainActivity : Activity() {
 
     // Asks for one thing after the other; a refusal stops there and the row stays.
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
-        if (requestCode == 4) {
+        if (requestCode == 4 || requestCode == 5) {
             // Refused, or blocked for a sideloaded app: only the settings page can allow it then.
             if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) openAppSettings()
-            else link.onCommand(JSONObject().put("type", "sms"))
+            else link.onCommand(JSONObject().put("type", if (requestCode == 4) "sms" else "contacts"))
             return
         }
         if (requestCode != 2) return

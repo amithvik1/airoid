@@ -302,3 +302,20 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     #expect(box.state.conversations.map(\.name) == ["", "Meera"])
     #expect(box.state.conversations[1].messages.map(\.body) == ["hi", "hello"])
 }
+
+@Test(.timeLimit(.minutes(1))) func picturesOfTheScreenReachTheMac() async throws {
+    let box = Box(), got = OSAllocatedUnfairLock(initialState: [Int?]())
+    let server = try Server(folder: folder(), power: { nil }, onVideo: { data in got.withLock { $0.append(data?.count) } }) { box.state = $0 }
+    try server.start(advertise: false)
+    defer { server.stop() }
+    while box.state.port == 0 { try await Task.sleep(for: .milliseconds(20)) }
+    let code = try #require(box.state.pairingCode)
+    let query = try #require(URLComponents(string: code)?.queryItems)
+    let phone = Phone(try Identity.loadOrCreate(in: folder()), pins: try #require(query.first { $0.name == "fp" }?.value))
+    let socket = try await open(phone, port: box.state.port, token: try #require(query.first { $0.name == "token" }?.value))
+
+    try await socket.send(.data(Data(repeating: 7, count: 300_000)))  // a large whole picture
+    try await socket.send(.string(#"{"type":"mirror-end"}"#))
+    while got.withLock({ $0.count < 2 }) { try await Task.sleep(for: .milliseconds(20)) }
+    #expect(got.withLock { $0 } == [300_000, nil])
+}

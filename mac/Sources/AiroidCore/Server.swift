@@ -74,14 +74,17 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var battery: Int?
     private var charging = false
     private let power: @Sendable () -> [String: String]?
+    private let onVideo: @Sendable (Data?) -> Void  // the phone's screen; nil when it stops
     private var sentPower: [String: String]?  // what this phone was last told
 
     public init(folder: URL, downloads: URL = .downloadsDirectory,
                 power: @escaping @Sendable () -> [String: String]? = { macPower() },
                 onClipboard: @escaping @Sendable (String) -> Void = { _ in },
                 onNotification: @escaping @Sendable (Note) -> Void = { _ in },
+                onVideo: @escaping @Sendable (Data?) -> Void = { _ in },
                 onChange: @escaping @Sendable (State) -> Void) throws {
         self.power = power
+        self.onVideo = onVideo
         self.onClipboard = onClipboard
         self.onNotification = onNotification
         self.downloads = downloads
@@ -111,7 +114,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         let parameters = NWParameters(tls: tls, tcp: tcp)
         let socket = NWProtocolWebSocket.Options()
         socket.autoReplyPing = true
-        socket.maximumMessageSize = 128 * 1024  // a file piece can be 90 KB once escaped
+        socket.maximumMessageSize = 2 * 1024 * 1024  // a whole picture of the phone's screen
         parameters.defaultProtocolStack.applicationProtocols.insert(socket, at: 0)
 
         parameters.allowLocalEndpointReuse = true
@@ -285,6 +288,13 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         queue.async { self.files.clear() }
     }
 
+    /// Asks the phone to show its screen here, or to stop.
+    public func mirrorScreen(_ on: Bool) {
+        queue.async {
+            if let phone = self.phone { self.send(["type": on ? "mirror-start" : "mirror-stop"], on: phone) }
+        }
+    }
+
     public func requestMessages() {
         queue.async {
             if let phone = self.phone { self.send(["type": "sms"], on: phone) }
@@ -315,6 +325,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
 
     private func handle(_ message: [String: String]) {
         if message["type"] == "contacts" { return add(contacts: message) }
+        if message["type"] == "mirror-end" { return onVideo(nil) }
         if message["type"] == "sms" { return add(texts: message) }
         if message["type"] == "clipboard" {
             if let text = message["text"], !text.isEmpty { onClipboard(text) }
@@ -406,7 +417,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             case .failed, .waiting: connection.cancel()
             case .cancelled:
                 self.connections[id] = nil
-                if self.phone === connection { self.phone = nil; self.call = nil; self.finishCall(); self.files.disconnected(); self.publish() }
+                if self.phone === connection { self.phone = nil; self.call = nil; self.onVideo(nil); self.finishCall(); self.files.disconnected(); self.publish() }
             default: break
             }
         }
@@ -448,7 +459,9 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         connection.receiveMessage { [weak self] data, context, _, error in
             let socket = context?.protocolMetadata(definition: NWProtocolWebSocket.definition) as? NWProtocolWebSocket.Metadata
             if error != nil || socket?.opcode == .close || (data == nil && context == nil) { return connection.cancel() }
-            if let data, self?.phone === connection,
+            if let data, self?.phone === connection, socket?.opcode == .binary {
+                self?.onVideo(data)
+            } else if let data, self?.phone === connection,
                let message = try? JSONDecoder().decode([String: String].self, from: data) { self?.handle(message) }
             self?.listen(on: connection)
         }
