@@ -380,15 +380,21 @@ private struct AddonRow: View {
 /// A title, what belongs next to it, and what is under it.
 struct Page<Accessory: View, Content: View>: View {
     let title: String
-    let back: (() -> Void)?  // a page opened from a list: an arrow before its title, and Escape
+    private var back: (() -> Void)?  // a page opened from a list: an arrow before its title, and Escape
     @ViewBuilder let accessory: Accessory
     @ViewBuilder let content: Content
 
-    init(_ title: String, back: (() -> Void)? = nil, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
+    init(_ title: String, @ViewBuilder accessory: () -> Accessory = { EmptyView() }, @ViewBuilder content: () -> Content) {
         self.title = title
-        self.back = back
         self.accessory = accessory()
         self.content = content()
+    }
+
+    // Not an initialiser parameter: there it swallowed the accessory's braces on every page.
+    func onBack(_ action: @escaping () -> Void) -> Self {
+        var page = self
+        page.back = action
+        return page
     }
 
     var body: some View {

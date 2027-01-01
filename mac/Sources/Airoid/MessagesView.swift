@@ -78,7 +78,7 @@ struct MessagesView: View {
     }
 
     private func thread(_ conversation: Server.Conversation) -> some View {
-        Page(title(conversation), back: { openID = nil }) {
+        Page(title(conversation)) {
             ScrollView {
                 LazyVStack(spacing: 8) {
                     ForEach(Array(conversation.messages.enumerated()), id: \.offset) { bubble($0.element) }
@@ -89,6 +89,7 @@ struct MessagesView: View {
             .scrollIndicators(.never)
             composer(conversation)
         }
+        .onBack { openID = nil }
         .onChange(of: conversation.id) { draft = "" }
     }
 
@@ -96,7 +97,7 @@ struct MessagesView: View {
         if conversation.number.contains(where: \.isLetter) {
             // A sender such as a bank's name, not a number.
             Text("You cannot reply to \u{201C}\(conversation.number)\u{201D}: it is a name, not a phone number.")
-                .font(.system(size: 11)).foregroundStyle(Color.muted).padding(.bottom, 12)
+                .font(.system(size: 11)).foregroundStyle(Color.muted).padding(.horizontal, 24).padding(.bottom, 12)
         } else if model.state.canText {
             HStack(spacing: 8) {
                 TextField("Text message", text: $draft, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4)
