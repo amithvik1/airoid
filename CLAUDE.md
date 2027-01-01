@@ -11,7 +11,8 @@ The owner is new to the Bluetooth stack: explain HFP/SCO/RFCOMM concepts briefly
 Pairing and the call popup work on the realme. **Now:** dialling, contacts, mute, speaker, Mac
 ringtone choice and the always-on link are built (branch `calls`); none tried on the realme yet,
 nor call audio on a real call.
-The popup copies macOS's iPhone call banner (owner's choice), not `docs/design/ui.html`.
+The popup copies macOS's iPhone call banner (owner's choice), not `docs/design/ui.html`; like it, it swipes off to the
+right, leaving a small tab that brings it back.
 
 ## Audio spike result: Bluetooth call audio FAILS
 
@@ -39,6 +40,8 @@ its denoise flag on (noise suppression is set to 0 dB); off, the caller heard a 
 the caller talks (the user's loudness jumped) or Apple voice processing (sounded bad, swallowed the
 first words). The mic is read through `AVAudioSinkNode`: a tap delivers 100 ms lumps.
 The phone helper's report for the last call is in `~/Library/Application Support/Airoid/call.log`.
+The caller's voice is equalised on the Mac (`VoiceIO.clearer`): calls are often narrowband (the owner's recording,
+2027-01-01) and sounded muffled.
 Next to it, `levels.log` keeps mic, sent and caller loudness every 10 s of each call, for complaints
 such as "it got worse after three minutes" (seen 2026-12-31, cause not found: phone stayed muted, its
 route unchanged, nothing dropped on the link; mic and speaker clocks do not drift). No sound is kept.

@@ -98,8 +98,11 @@ public final class VoiceIO: @unchecked Sendable {
             for (index, sample) in samples.enumerated() { out[index] = Float(sample) / 32768 }
             return noErr
         }
+        let tone = Self.clearer()
         speaker.attach(source)
-        speaker.connect(source, to: speaker.mainMixerNode, format: wire)
+        speaker.attach(tone)
+        speaker.connect(source, to: tone, format: wire)
+        speaker.connect(tone, to: speaker.mainMixerNode, format: wire)
 
         // Unplugged since it was chosen: the default still works.
         if !microphoneID.isEmpty, let device = Self.device(microphoneID) {
@@ -138,6 +141,17 @@ public final class VoiceIO: @unchecked Sendable {
 
         try speaker.start()
         try microphone.start()
+    }
+
+    /// A phone call often carries nothing above 4 kHz and much of its weight low down, which sounds
+    /// muffled: less of the boom, more of where consonants are, and room so that cannot overload.
+    static func clearer() -> AVAudioUnitEQ {
+        let tone = AVAudioUnitEQ(numberOfBands: 2)
+        for (band, (hertz, gain)) in zip(tone.bands, [(450, -3), (2600, 6)] as [(Float, Float)]) {
+            (band.filterType, band.frequency, band.bandwidth, band.gain, band.bypass) = (.parametric, hertz, 1.5, gain, false)
+        }
+        tone.globalGain = -3
+        return tone
     }
 
     private static func device(_ uid: String) -> AudioDeviceID? {

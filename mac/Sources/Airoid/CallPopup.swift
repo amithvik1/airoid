@@ -24,7 +24,9 @@ final class CallPopup {
         panel.hidesOnDeactivate = false
         panel.isOpaque = false
         panel.backgroundColor = .clear
-        let view = FirstClickView(rootView: CallView(model: model))
+        let slid = Slid()
+        let view = FirstClickView(rootView: CallView(model: model, slid: slid))
+        view.swiped = { slid.away = true }
         panel.contentView = view
         panel.setContentSize(view.fittingSize)
         if let screen = NSScreen.main?.visibleFrame {
@@ -37,7 +39,7 @@ final class CallPopup {
             DispatchQueue.main.async {
                 guard let panel, let view else { return }
                 let size = view.fittingSize, frame = panel.frame
-                panel.setFrame(NSRect(x: frame.minX, y: frame.maxY - size.height, width: size.width, height: size.height),
+                panel.setFrame(NSRect(x: frame.maxX - size.width, y: frame.maxY - size.height, width: size.width, height: size.height),
                                display: true)
             }
         }
@@ -55,18 +57,52 @@ final class CallPopup {
     }
 }
 
+/// Whether the banner has been pushed off the screen, leaving its tab.
+@MainActor @Observable
+private final class Slid {
+    var away = false
+}
+
 /// Buttons work on the first click although the panel never takes focus.
 private final class FirstClickView<Content: View>: NSHostingView<Content> {
     override func acceptsFirstMouse(for event: NSEvent?) -> Bool { true }
+
+    var swiped: () -> Void = {}
+    private var travelled: CGFloat = 0
+    // Two fingers to the right on the trackpad, as for the Mac's own banners.
+    override func scrollWheel(with event: NSEvent) {
+        if event.phase == .began { travelled = 0 }
+        travelled += event.scrollingDeltaX
+        if travelled > 60 { swiped() }
+    }
 }
 
 private struct CallView: View {
     let model: Model
+    @Bindable var slid: Slid
+    @State private var pulled: CGFloat = 0  // how far the banner is being dragged
     var resized: () -> Void = {}
 
     var body: some View {
+        Group {
+            if slid.away { tab } else { whole }
+        }
+        .onChange(of: slid.away) { resized() }
+    }
+
+    /// What is left at the screen's edge: a click brings the banner back.
+    private var tab: some View {
+        Button { slid.away = false } label: {
+            Image(systemName: "phone.fill").font(.system(size: 17, weight: .semibold)).foregroundStyle(.white)
+                .frame(width: 40, height: 40).background(Color.green, in: Circle()).contentShape(Circle())
+        }
+        .buttonStyle(.plain).accessibilityLabel("Show the call").help("Show the call")
+        .padding(8)
+    }
+
+    private var whole: some View {
         let call = model.state.call
-        VStack(spacing: 12) {
+        return VStack(spacing: 12) {
             banner(call)
             if call?.answered != nil {
                 HStack {
@@ -80,6 +116,13 @@ private struct CallView: View {
         .frame(width: 344)
         .modifier(BannerBackground())
         .padding(12)  // room for the shadow
+        .offset(x: pulled)
+        .gesture(DragGesture(minimumDistance: 10, coordinateSpace: .global)
+            .onChanged { pulled = max(0, $0.translation.width) }
+            .onEnded {
+                if $0.translation.width > 80 { slid.away = true }
+                pulled = 0
+            })
         .onChange(of: call?.answered != nil) { resized() }
     }
 
