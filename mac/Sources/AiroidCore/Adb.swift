@@ -10,6 +10,7 @@ public func adbPath() -> String? {
 public func adbSerial(in listing: String, model: String) -> String? {
     let devices = listing.split(separator: "\n").map { $0.split(separator: " ").map(String.init) }
         .filter { $0.count > 1 && $0[1] == "device" }
-    let wanted = "model:" + model.replacing(" ", with: "_")
+    // adb writes anything but letters and digits as "_": "SM-G991B" is listed as "SM_G991B".
+    let wanted = "model:" + String(model.map { $0.isASCII && ($0.isLetter || $0.isNumber) ? $0 : "_" })
     return (devices.first { $0.contains(wanted) } ?? (devices.count == 1 ? devices[0] : nil))?[0]
 }
