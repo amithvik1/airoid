@@ -49,7 +49,9 @@ class CallService : Service() {
     override fun onCreate() {
         super.onCreate()
         link.onCommand = ::command
-        registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED))
+        registerReceiver(battery, IntentFilter(Intent.ACTION_BATTERY_CHANGED).apply {
+            addAction(NotificationManager.ACTION_INTERRUPTION_FILTER_CHANGED) // Do Not Disturb
+        })
     }
 
     override fun onStartCommand(intent: Intent?, flags: Int, startId: Int): Int {
@@ -95,7 +97,7 @@ class CallService : Service() {
     override fun onDestroy() {
         link.onCommand = {}
         unregisterReceiver(battery)
-        texts.stop()
+        texts.close()
         Files.disconnected(this)
         link.release(this)
         super.onDestroy()
@@ -119,6 +121,7 @@ class CallService : Service() {
                 "dial" -> dial(telecom, message.optString("number"))
                 "contacts" -> sendContacts()
                 "sms" -> texts.send()
+                "sms-send" -> texts.reply(message.optString("to"), message.optString("text"))
                 "apps" -> sendApps()
                 "file", "chunk", "file-end", "file-done", "file-failed" -> Files.receive(this, message)
                 "disconnected" -> {

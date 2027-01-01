@@ -10,7 +10,15 @@ struct HomeView: View {
         Page("Home") {
             ScrollView {
                 VStack(alignment: .leading, spacing: 8) {
-                    heading("Notifications")
+                    HStack {
+                        heading("Notifications")
+                        Spacer()
+                        if model.paused { Text("Paused").font(.system(size: 11)).foregroundStyle(Color.muted) }
+                        else if model.followPhoneQuiet && model.state.quiet {
+                            Text("Phone is on Do Not Disturb").font(.system(size: 11)).foregroundStyle(Color.muted)
+                        }
+                        PauseMenu(model: model).menuStyle(.button).buttonStyle(PillStyle()).fixedSize()
+                    }
                     panel(empty: model.notes.isEmpty ? "New notifications from your phone appear here." : nil) {
                         ForEach(model.notes) { NoteRow(model: model, note: $0) }
                     }

@@ -78,4 +78,7 @@
     <string name="use_color">Use it</string>
     <string name="apps">Apps</string>
     <string name="apps_detail">Open them from your Mac</string>
+    <string name="replies">Send texts from your Mac</string>
+    <string name="replies_detail">Your carrier may charge for them</string>
+    <string name="text_failed">Text to %1$s not sent</string>
 </resources>

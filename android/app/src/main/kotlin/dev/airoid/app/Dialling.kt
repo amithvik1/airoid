@@ -6,6 +6,12 @@ import android.app.Notification
 fun dialable(number: String): String? = number.filterNot { it in " -().\u00a0" }
     .takeIf { it.length <= 40 && it.matches(Regex("""\+?[0-9*#]+""")) }
 
+/** Where and what to text, or null if the Mac asked for something that should not be sent. */
+fun textToSend(number: String, text: String): Pair<String, String>? {
+    val to = dialable(number)?.takeIf { '*' !in it && '#' !in it } ?: return null
+    return if (text.isBlank() || text.length > 1_000) null else to to text
+}
+
 /** The one dial pad key in `digit`, or null. */
 fun toneKey(digit: String): Char? = digit.singleOrNull()?.takeIf { it in "0123456789*#" }
 

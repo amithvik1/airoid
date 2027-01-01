@@ -113,8 +113,13 @@ background apps). Mac -> phone: menu bar or the Home block (`copyToPhone`); writ
 app may first need "Allow restricted settings" in App info). From the Mac banner the owner can reply or clear on the phone;
 Mac notifications are not sent to the phone. Calls, ongoing ones and group summaries are left out (`mirrored`).
 
-**Text messages** are read-only on the Mac (`SmsMirror.kt` -> `MessagesView`): the latest 200 SMS, sent when the Mac opens
+**Text messages** are on the Mac (`SmsMirror.kt` -> `MessagesView`): the latest 200 SMS, sent when the Mac opens
 Messages and again on changes, never saved. `READ_SMS` is opt-in from the phone's menu. RCS chats are not readable.
+Sending from the Mac needs its own switch (`Share.REPLIES`, off by default, `SEND_SMS`). **Never send texts from the owner's phone to test.**
+Google Messages and WhatsApp are their own web apps in `WebChat.swift`, paired by their own QR codes.
+
+**Quiet:** "Pause notifications" on the Mac, and (on by default) no banners while the phone is on Do Not Disturb
+(`"dnd"` in the phone status message). Home still lists them; calls still ring.
 
 **What is shared** is switched per feature in the phone's menu (`Share.kt`: calls, contacts, texts, notifications), and
 notifications per app (all except / only these, `NotificationAppsActivity`).

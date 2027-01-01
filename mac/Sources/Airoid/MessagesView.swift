@@ -1,4 +1,4 @@
-// The phone's text messages, to read. Replying is not here.
+// The phone's text messages, and the web versions of Google Messages and WhatsApp next to them.
 import AiroidCore
 import SwiftUI
 
@@ -6,8 +6,25 @@ struct MessagesView: View {
     let model: Model
     @State private var openID: String?
     @State private var search = ""
+    @State private var draft = ""
+    @AppStorage("messagesTab") private var tab = "sms"
 
     var body: some View {
+        VStack(spacing: 0) {
+            Picker("Messages from", selection: $tab) {
+                Text("SMS").tag("sms")
+                ForEach(ChatSite.allCases, id: \.rawValue) { Text($0.title).tag($0.rawValue) }
+            }
+            .pickerStyle(.segmented).labelsHidden().fixedSize().padding(.top, 14)
+            if let site = ChatSite(rawValue: tab) {
+                WebChat(site: site).id(site).padding(.top, 10)
+            } else {
+                texts
+            }
+        }
+    }
+
+    private var texts: some View {
         Group {
             if let conversation = model.state.conversations.first(where: { $0.id == openID }) {
                 thread(conversation)
@@ -69,7 +86,38 @@ struct MessagesView: View {
             }
             .defaultScrollAnchor(.bottom)
             .scrollIndicators(.never)
+            composer(conversation)
         }
+        .onChange(of: conversation.id) { draft = "" }
+    }
+
+    @ViewBuilder private func composer(_ conversation: Server.Conversation) -> some View {
+        if conversation.number.contains(where: \.isLetter) {
+            EmptyView()  // a sender such as a bank's name cannot be answered
+        } else if model.state.canText {
+            HStack(spacing: 8) {
+                TextField("Text message", text: $draft, axis: .vertical).textFieldStyle(.plain).lineLimit(1...4)
+                    .padding(.horizontal, 10).padding(.vertical, 7)
+                    .background(Color.surface, in: RoundedRectangle(cornerRadius: 10))
+                    .onSubmit { send(conversation) }
+                Button("Send") { send(conversation) }.buttonStyle(PillStyle(go: true))
+                    .disabled(!canSend)
+            }
+            .padding(.horizontal, 24).padding(.bottom, 12)
+        } else {
+            Text("To reply, turn on \u{201C}Send texts from your Mac\u{201D} in Airoid on your phone.")
+                .font(.system(size: 11)).foregroundStyle(Color.muted).padding(.bottom, 12)
+        }
+    }
+
+    private var canSend: Bool {
+        model.state.connected && !draft.trimmingCharacters(in: .whitespacesAndNewlines).isEmpty && draft.utf16.count <= 1000
+    }
+
+    private func send(_ conversation: Server.Conversation) {
+        guard canSend else { return }
+        model.sendText(draft, to: conversation.number)
+        draft = ""  // it shows in the thread once the phone has it; a failure comes back as a notification
     }
 
     private func bubble(_ sms: Server.Sms) -> some View {

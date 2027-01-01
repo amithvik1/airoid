@@ -9,9 +9,10 @@ object Share {
     const val TEXTS = "texts"
     const val NOTICES = "notices"
     const val APPS = "apps"
+    const val REPLIES = "replies" // sending texts for the Mac: costs money, so off until switched on
 
     fun prefs(context: Context) = context.getSharedPreferences("share", Context.MODE_PRIVATE)
-    fun on(context: Context, what: String) = prefs(context).getBoolean(what, true)
+    fun on(context: Context, what: String) = prefs(context).getBoolean(what, what != REPLIES)
     fun set(context: Context, what: String, on: Boolean) = prefs(context).edit().putBoolean(what, on).apply()
 
     // Each way of choosing keeps its own list, so changing over never turns a blocked app into the only one.

@@ -230,6 +230,10 @@ struct SettingsView: View {
                         NSWorkspace.shared.open(URL(string: "x-apple.systempreferences:com.apple.Notifications-Settings.extension")!)
                     }
                 }
+                row("Quiet while the phone is on Do Not Disturb") {
+                    Toggle("Quiet while the phone is on Do Not Disturb", isOn: Bindable(model).followPhoneQuiet)
+                        .toggleStyle(.switch).labelsHidden().controlSize(.small)
+                }
                 row("Local Network access") { Button("Open settings") { openLocalNetworkSettings() } }
                 row("Pairing") { Button("Pair a different phone") { model.pairNewPhone() } }
             }

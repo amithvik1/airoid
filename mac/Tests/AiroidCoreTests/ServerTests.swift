@@ -295,10 +295,13 @@ private func start(_ directory: URL) async throws -> (Server, Box) {
     #expect(box.state.textsAllowed == false)
 
     try await send(["type": "contacts", "first": "1", "list": "Meera\t98765 43210\n"])
-    try await send(["type": "sms", "first": "1", "list": #"[{"from":"+919876543210","body":"hi","date":1000,"sent":false},{"from":"VM-BANK","body":"code 42","date":3000,"sent":false}]"#])
+    try await send(["type": "sms", "first": "1", "send": "1", "list": #"[{"from":"+919876543210","body":"hi","date":1000,"sent":false},{"from":"VM-BANK","body":"code 42","date":3000,"sent":false}]"#])
     try await send(["type": "sms", "list": #"[{"from":"9876543210","body":"hello","date":2000,"sent":true}]"#])
     while box.state.conversations.map(\.messages.count) != [1, 2] { try await Task.sleep(for: .milliseconds(20)) }
     #expect(box.state.textsAllowed == true)
+    #expect(box.state.canText)
+    try await send(["type": "phone", "dnd": "1"])
+    while !box.state.quiet { try await Task.sleep(for: .milliseconds(20)) }
     #expect(box.state.conversations.map(\.name) == ["", "Meera"])
     #expect(box.state.conversations[1].messages.map(\.body) == ["hi", "hello"])
 }

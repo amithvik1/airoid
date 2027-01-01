@@ -1,5 +1,6 @@
 package dev.airoid.app
 
+import android.app.NotificationManager
 import android.content.Context
 import android.content.Intent
 import android.content.IntentFilter
@@ -262,6 +263,8 @@ fun phoneStatus(context: Context): JSONObject {
     val status = JSONObject().put("type", "phone")
         .put("label", Settings.Global.getString(context.contentResolver, Settings.Global.DEVICE_NAME) ?: Build.MODEL)
         .put("charging", if ((battery?.getIntExtra(BatteryManager.EXTRA_PLUGGED, 0) ?: 0) != 0) "1" else "0")
+    val quiet = context.getSystemService(NotificationManager::class.java).currentInterruptionFilter
+    status.put("dnd", if (quiet > NotificationManager.INTERRUPTION_FILTER_ALL) "1" else "0")
     if (level >= 0 && scale > 0) status.put("battery", (level * 100 / scale).toString())
     return status
 }

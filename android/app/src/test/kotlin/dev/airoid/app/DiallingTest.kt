@@ -53,6 +53,16 @@ class MirrorTest {
     }
 }
 
+class TextingTest {
+    @Test fun onlyRealTextsToRealNumbersAreSent() {
+        assertEquals("+919876543210" to "hi", textToSend("+91 98765 43210", "hi"))
+        assertNull(textToSend("VM-BANK", "hi"))
+        assertNull(textToSend("*121#", "hi"))
+        assertNull(textToSend("98765", "  "))
+        assertNull(textToSend("98765", "x".repeat(1_001)))
+    }
+}
+
 class ShareTest {
     @Test fun appsAreLeftOutOrPickedOut() {
         assertTrue(appShown("chat", onlyChosen = false, chosen = emptySet()))

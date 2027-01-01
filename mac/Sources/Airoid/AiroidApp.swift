@@ -17,6 +17,11 @@ final class Model {
     var clipboardNote: String?  // what happened to the last "send clipboard"
     var audioProblem: String?
     var section = Section.home
+    var pausedUntil: Date?  // notifications make no banner until then
+    var followPhoneQuiet = UserDefaults.standard.object(forKey: "followPhoneQuiet") as? Bool ?? true {
+        didSet { UserDefaults.standard.set(followPhoneQuiet, forKey: "followPhoneQuiet") }
+    }
+    var paused: Bool { pausedUntil.map { $0 > Date() } ?? false }
     var muted = false { didSet { audio?.setMuted(muted) } }
 
     init() {
@@ -32,8 +37,12 @@ final class Model {
                     NSPasteboard.general.setString(text, forType: .string)
                 }
             }, onNotification: { [weak self] note in
-                Banners.show(note)
-                Task { @MainActor in self?.keep(note) }
+                Task { @MainActor in
+                    guard let self else { return }
+                    // Quiet or not, it is listed on Home. Airoid's own failure notes have no key and always show.
+                    if note.key.isEmpty || !(self.paused || self.followPhoneQuiet && self.state.quiet) { Banners.show(note) }
+                    self.keep(note)
+                }
             }, onVideo: { [weak self] data in
                 // The main queue, not a task: pictures must stay in order.
                 DispatchQueue.main.async {
@@ -98,6 +107,17 @@ final class Model {
     func dial(_ number: String, name: String = "") { server?.dial(number, name: name) }
     func loadContacts() { server?.requestContacts() }
     func loadMessages() { server?.requestMessages() }
+    func sendText(_ text: String, to number: String) { server?.sendText(text, to: number) }
+
+    /// Holds banners back for `time`, or until resumed; nil resumes.
+    func pause(for time: Duration?) {
+        pausedUntil = time.map { $0 == .zero ? .distantFuture : Date() + TimeInterval($0.components.seconds) }
+        guard let until = pausedUntil, until != .distantFuture else { return }
+        Task {
+            try? await Task.sleep(for: .seconds(until.timeIntervalSinceNow))
+            if pausedUntil == until { pausedUntil = nil }
+        }
+    }
     func clearRecents() { server?.clearRecents() }
     func send(_ files: [URL]) { server?.send(files: files) }
     func clearTransfers() { server?.clearTransfers() }
@@ -186,6 +206,7 @@ struct AiroidApp: App {
                 Button("Send Files…") { model.chooseFiles() }
                 Button("Send Clipboard to Phone") { model.copyToPhone() }
             }
+            PauseMenu(model: model)
             if !model.state.connected { Button("Search for Phone") { model.search() } }
             Button("Quit") { NSApplication.shared.terminate(nil) }
         }
@@ -196,6 +217,20 @@ struct AiroidApp: App {
         .defaultSize(width: 720, height: 660)
         .windowResizability(.contentMinSize)
         .defaultLaunchBehavior(.presented)
+    }
+}
+
+struct PauseMenu: View {
+    let model: Model
+    var body: some View {
+        if model.paused {
+            Button("Resume notifications") { model.pause(for: nil) }
+        } else {
+            Menu("Pause notifications") {
+                Button("For 1 hour") { model.pause(for: .seconds(3600)) }
+                Button("Until I resume") { model.pause(for: .zero) }
+            }
+        }
     }
 }
 

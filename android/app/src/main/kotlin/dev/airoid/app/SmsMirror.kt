@@ -1,16 +1,24 @@
 package dev.airoid.app
 
 import android.Manifest
+import android.app.Activity
+import android.app.PendingIntent
+import android.content.BroadcastReceiver
 import android.content.Context
+import android.content.Intent
+import android.content.IntentFilter
 import android.content.pm.PackageManager
 import android.database.ContentObserver
 import android.os.Handler
 import android.os.Looper
 import android.provider.Telephony.Sms
+import android.telephony.SmsManager
 import android.util.Log
 import org.json.JSONArray
 import org.json.JSONObject
 import kotlin.concurrent.thread
+
+private const val SENT = "dev.airoid.app.TEXT_SENT"
 
 /** Sends the latest text messages to the Mac when it asks, and again when they change, until it leaves. */
 class SmsMirror(private val context: Context, private val link: MacLink) {
@@ -41,11 +49,56 @@ class SmsMirror(private val context: Context, private val link: MacLink) {
             main.post {
                 parts.ifEmpty { listOf(emptyList()) }.forEachIndexed { index, part ->
                     val message = JSONObject().put("type", "sms").put("list", JSONArray(part).toString())
-                    if (index == 0) message.put("first", "1")
+                    if (index == 0) {
+                        message.put("first", "1")
+                        if (canSend()) message.put("send", "1")
+                    }
                     link.send(message)
                 }
             }
         }
+    }
+
+    private fun canSend() = Share.on(context, Share.REPLIES) &&
+        context.checkSelfPermission(Manifest.permission.SEND_SMS) == PackageManager.PERMISSION_GRANTED
+
+    private val results = object : BroadcastReceiver() {
+        override fun onReceive(context: Context, intent: Intent) {
+            if (resultCode != Activity.RESULT_OK) failed(intent.getStringExtra("to").orEmpty(), intent.getStringExtra("text").orEmpty())
+        }
+    }
+    private var listening = false
+
+    /** A text typed on the Mac. Android keeps a copy in the phone's messages app by itself. */
+    fun reply(number: String, text: String) {
+        val wanted = textToSend(number, text).takeIf { Share.on(context, Share.TEXTS) && canSend() }
+            ?: return failed(number, text)
+        val (to, body) = wanted
+        if (!listening) {
+            context.registerReceiver(results, IntentFilter(SENT), Context.RECEIVER_NOT_EXPORTED)
+            listening = true
+        }
+        runCatching {
+            val manager = context.getSystemService(SmsManager::class.java)
+            val parts = manager.divideMessage(body)
+            val done = PendingIntent.getBroadcast(context, body.hashCode(),
+                Intent(SENT).setPackage(context.packageName).putExtra("to", to).putExtra("text", body),
+                PendingIntent.FLAG_IMMUTABLE or PendingIntent.FLAG_UPDATE_CURRENT)
+            manager.sendMultipartTextMessage(to, null, parts, ArrayList(parts.map { done }), null)
+        }.onFailure {
+            Log.i("Airoid", "text not sent: $it")
+            failed(to, body)
+        }
+    }
+
+    // Say so rather than lose what was typed.
+    private fun failed(number: String, text: String) = link.send(JSONObject().put("type", "notification").put("app", "Airoid")
+        .put("title", context.getString(R.string.text_failed, number)).put("text", text))
+
+    fun close() {
+        stop()
+        if (listening) context.unregisterReceiver(results)
+        listening = false
     }
 
     // shortcut: the latest 200 SMS only; RCS chats and picture messages are not in this store.

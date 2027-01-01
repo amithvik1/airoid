@@ -20,6 +20,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         public var dialProblem: String?
         public var conversations: [Conversation] = []  // the phone's texts, latest first
         public var textsAllowed: Bool?  // nil until the phone has answered
+        public var canText = false  // the phone will send texts typed here
+        public var quiet = false    // the phone is on Do Not Disturb
         public var apps: [PhoneApp] = []  // what the phone can open, by name
         public init() {}
     }
@@ -59,6 +61,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     private var texts: [Sms] = []
     private var textsAllowed: Bool?
     private var apps: [PhoneApp] = []
+    private var canText = false
+    private var phoneQuiet = false
     private var dialling: UUID?  // a dial the phone has not confirmed yet
     private let addressFile: URL  // the phone's last IP address
     private var waiting: DispatchSourceTimer?
@@ -196,6 +200,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.texts = []
             self.textsAllowed = nil
             self.apps = []
+            self.canText = false
+            self.phoneQuiet = false
             self.setContacts()
             try? FileManager.default.removeItem(at: self.addressFile)
             self.phone?.cancel()
@@ -315,6 +321,13 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         }
     }
 
+    /// Has the phone send a text. The phone checks the number and that its owner allows it.
+    public func sendText(_ text: String, to number: String) {
+        queue.async {
+            if let phone = self.phone { self.send(["type": "sms-send", "to": number, "text": text], on: phone) }
+        }
+    }
+
     public func requestContacts() {
         queue.async {
             if let phone = self.phone { self.send(["type": "contacts"], on: phone) }
@@ -358,6 +371,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             label = String((message["label"] ?? "").prefix(60))
             battery = message["battery"].flatMap(Int.init).map { min(max($0, 0), 100) }
             charging = message["charging"] == "1"
+            phoneQuiet = message["dnd"] == "1"
             return publish()
         }
         if message["type"] == "chunk" || message["type"]?.hasPrefix("file") == true { return files.handle(message) }
@@ -406,6 +420,7 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
     /// Comes in parts, like the contacts; "denied" means the phone's user has not allowed it.
     private func add(texts message: [String: String]) {
         textsAllowed = message["denied"] == nil
+        if message["first"] != nil || message["denied"] != nil { canText = message["send"] == "1" }
         if message["first"] != nil || message["denied"] != nil { texts = [] }
         let part = (try? JSONDecoder().decode([Sms].self, from: Data((message["list"] ?? "[]").utf8))) ?? []
         texts += part.prefix(max(0, 500 - texts.count))
@@ -462,6 +477,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
             self.texts = []
             self.textsAllowed = nil
             self.apps = []
+            self.canText = false
+            self.phoneQuiet = false
             self.files.disconnected()  // half a file does not carry over to a new connection
             self.phone = connection
             if case .hostPort(let host, _) = connection.currentPath?.remoteEndpoint {
@@ -524,6 +541,8 @@ public final class Server: @unchecked Sendable {  // all state lives on `queue`
         state.conversations = Self.conversations(texts, name: name(of:))
         state.textsAllowed = textsAllowed
         state.apps = apps
+        state.canText = canText
+        state.quiet = phoneQuiet
         onChange(state)
     }
 

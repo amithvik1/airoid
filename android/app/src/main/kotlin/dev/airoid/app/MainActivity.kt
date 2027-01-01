@@ -188,6 +188,11 @@ class MainActivity : Activity() {
                 Share.on(context, Share.TEXTS) && granted(Manifest.permission.READ_SMS), Share.TEXTS, "sms") {
                 if (!granted(Manifest.permission.READ_SMS)) requestPermissions(arrayOf(Manifest.permission.READ_SMS), 4)
             },
+            if (Share.on(context, Share.TEXTS) && granted(Manifest.permission.READ_SMS))
+                toggle(R.drawable.ic_send_file, R.string.replies, R.string.replies_detail,
+                    Share.on(context, Share.REPLIES) && granted(Manifest.permission.SEND_SMS), Share.REPLIES, "sms") {
+                    if (!granted(Manifest.permission.SEND_SMS)) requestPermissions(arrayOf(Manifest.permission.SEND_SMS), 6)
+                } else null,
             toggle(R.drawable.ic_notices, R.string.notices, if (notices) R.string.notices_on else R.string.notices_off, notices, Share.NOTICES) {
                 if (!listening) startActivity(Intent(Settings.ACTION_NOTIFICATION_LISTENER_SETTINGS))
             },
@@ -296,10 +301,10 @@ class MainActivity : Activity() {
 
     // Asks for one thing after the other; a refusal stops there and the row stays.
     override fun onRequestPermissionsResult(requestCode: Int, permissions: Array<String>, grantResults: IntArray) {
-        if (requestCode == 4 || requestCode == 5) {
+        if (requestCode in 4..6) {
             // Refused, or blocked for a sideloaded app: only the settings page can allow it then.
             if (grantResults.any { it != PackageManager.PERMISSION_GRANTED }) openAppSettings()
-            else link.onCommand(JSONObject().put("type", if (requestCode == 4) "sms" else "contacts"))
+            else link.onCommand(JSONObject().put("type", if (requestCode == 5) "contacts" else "sms"))
             return
         }
         if (requestCode != 2) return
