@@ -6,7 +6,10 @@ import CoreAudio
 import os
 
 final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
-    private let queue = DispatchQueue(label: "airoid.audio")
+    // Shared by all calls: a new helper starts only once the last one has given the phone its sound back.
+    private static let shared = DispatchQueue(label: "airoid.audio")
+    private var queue: DispatchQueue { Self.shared }
+    private let over = OSAllocatedUnfairLock(initialState: false)  // nothing more to say about the phone's mic
     private let model: String
     private let onProblem: @Sendable (String) -> Void
     private let onLive: @Sendable (Bool) -> Void  // sound is flowing through the Mac
@@ -31,6 +34,16 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
     }
 
     func setMuted(_ on: Bool) { muted.withLock { $0 = on } }
+
+    /// `onLive`, which after the first `false` is never called again: a helper winding down must
+    /// not touch the mic of the call sound that replaced it.
+    private func live(_ on: Bool) {
+        over.withLock { over in
+            guard !over else { return }
+            over = !on
+            onLive(on)
+        }
+    }
 
     /// A quiet mic setting makes the user faint for the caller: raised for the call, then put back.
     private func raiseMicVolume() {
@@ -59,13 +72,15 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
 
     /// The helper ends by itself once its input closes, and gives the phone its sound back.
     func stop() {
+        live(false)
         queue.async {
             self.stopped = true
             self.voice?.stop()
             self.restoreMicVolume()
             try? self.input?.close()
             if let process = self.process {
-                self.queue.asyncAfter(deadline: .now() + 10) { if process.isRunning { process.terminate() } }
+                DispatchQueue.global().asyncAfter(deadline: .now() + 5) { if process.isRunning { process.terminate() } }
+                process.waitUntilExit()  // holds back the next call's helper, which shares this queue
             }
         }
     }
@@ -96,7 +111,9 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
 
         let process = Process(), toPhone = Pipe(), fromPhone = Pipe(), messages = Pipe()
         process.executableURL = URL(fileURLWithPath: adb)
-        process.arguments = ["-s", serial, "shell", "-T", "CLASSPATH=\(remote)", "app_process", "/", "CallTest", "live"]
+        process.arguments = ["-s", serial, "shell", "-T",
+                             // Ignored, a dropped adb link ends the helper by closing its input, and it restores the volume.
+                             "trap '' HUP;", "export", "CLASSPATH=\(remote);", "exec", "app_process", "/", "CallTest", "live"]
         process.standardInput = toPhone
         process.standardOutput = fromPhone
         process.standardError = messages
@@ -129,11 +146,10 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
                 try? record?.write(contentsOf: Data(note.utf8))
             }
         }
-        let onLive = onLive
-        fromPhone.fileHandleForReading.readabilityHandler = { handle in
+        fromPhone.fileHandleForReading.readabilityHandler = { [weak self] handle in
             let data = handle.availableData
             if data.isEmpty { return handle.readabilityHandler = nil }
-            if !ready.withLock({ was in defer { was = true }; return was }) { onLive(true) }
+            if !ready.withLock({ was in defer { was = true }; return was }) { self?.live(true) }
             let samples = rest.withLock { rest -> [Int16] in
                 rest += data
                 let count = rest.count / 2
@@ -153,8 +169,8 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
             if data.isEmpty { return handle.readabilityHandler = nil }
             try? notes?.write(contentsOf: data)
         }
-        process.terminationHandler = { [queue, onLive, weak self] _ in
-            onLive(false)
+        process.terminationHandler = { [queue, weak self] _ in
+            self?.live(false)
             queue.async { [weak self] in
                 guard let self, !stopped else { return }
                 stop()  // nothing is sent any more: the Mac's mic must not stay open

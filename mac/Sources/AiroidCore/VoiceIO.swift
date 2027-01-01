@@ -31,8 +31,11 @@ public final class VoiceIO: @unchecked Sendable {
         let echo = EchoCanceller()
     }
 
-    private let microphone = AVAudioEngine()
-    private let speaker = AVAudioEngine()  // apart from the microphone's, so it can change device
+    private var microphone = AVAudioEngine()
+    private var speaker = AVAudioEngine()  // apart from the microphone's, so it can change device
+    private let control = DispatchQueue(label: "airoid.engines")  // for the two engines and the below
+    private var observer: NSObjectProtocol?
+    private var stopped = false
     private let state = OSAllocatedUnfairLock(uncheckedState: State())
     private let queue = DispatchQueue(label: "airoid.mic", qos: .userInteractive)
     private let onMic: @Sendable (_ raw: [Int16], _ clean: [Int16]) -> Void
@@ -52,6 +55,33 @@ public final class VoiceIO: @unchecked Sendable {
     }
 
     public func start() throws {
+        try control.sync {
+            try build()
+            // Headphones plugged in or taken out: the engine stops itself, and has to be made again.
+            observer = NotificationCenter.default.addObserver(forName: .AVAudioEngineConfigurationChange, object: nil,
+                                                              queue: nil) { [weak self] note in
+                let changed = (note.object as? AVAudioEngine).map(ObjectIdentifier.init)
+                // Not from inside the notification: letting go of its engine there can deadlock.
+                self?.control.async { [weak self] in
+                    guard let self, changed == ObjectIdentifier(self.microphone) || changed == ObjectIdentifier(self.speaker),
+                          !self.microphone.isRunning || !self.speaker.isRunning else { return }
+                    self.rebuild()
+                }
+            }
+        }
+    }
+
+    private func rebuild() {
+        guard !stopped else { return }
+        microphone.stop()
+        speaker.stop()
+        microphone = AVAudioEngine()
+        speaker = AVAudioEngine()
+        // The new device may not be ready yet.
+        do { try build() } catch { control.asyncAfter(deadline: .now() + 1) { [weak self] in self?.rebuild() } }
+    }
+
+    private func build() throws {
         let wire = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: 16000, channels: 1, interleaved: false)!
         let source = AVAudioSourceNode(format: wire) { [state] _, _, frames, list in
             let samples = state.withLockUnchecked { state in
@@ -117,7 +147,11 @@ public final class VoiceIO: @unchecked Sendable {
     }
 
     public func stop() {
-        microphone.stop()
-        speaker.stop()
+        control.sync {
+            stopped = true
+            if let observer { NotificationCenter.default.removeObserver(observer) }
+            microphone.stop()
+            speaker.stop()
+        }
     }
 }

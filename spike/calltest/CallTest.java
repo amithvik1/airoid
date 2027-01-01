@@ -27,6 +27,7 @@ public class CallTest {
     private static final int RATE = 16000, SECONDS = 10;
 
     private static volatile long heard; // when the Mac last sent sound
+    private static volatile boolean closed; // the Mac has stopped sending
     private static volatile int dropped; // bytes of late sound thrown away
 
     private static class Shell extends ContextWrapper {
@@ -155,6 +156,7 @@ public class CallTest {
                             track.write(sound, 0, n);
                         }
                         System.err.println("speaking to caller: sentence sent");
+                        closed = live;
                     } catch (Exception e) { System.err.println("speaking to caller: " + e); }
                 });
                 speaking.setDaemon(true);
@@ -166,7 +168,7 @@ public class CallTest {
                 int peak = 0;
                 heard = System.nanoTime();
                 for (int total = 0; live || total < RATE * 2 * SECONDS; ) {
-                    if (live && (audio.getMode() != AudioManager.MODE_IN_CALL || System.nanoTime() - heard > 5_000_000_000L)) break;
+                    if (live && (closed || audio.getMode() != AudioManager.MODE_IN_CALL || System.nanoTime() - heard > 5_000_000_000L)) break;
                     int read = record.read(sound, 0, sound.length);
                     if (read <= 0) { System.err.println("hearing caller: read error " + read); break; }
                     for (int i = 0; i + 1 < read; i += 2)
