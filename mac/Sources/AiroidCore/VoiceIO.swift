@@ -37,6 +37,8 @@ public final class VoiceIO: @unchecked Sendable {
     private let queue = DispatchQueue(label: "airoid.mic", qos: .userInteractive)
     private let onMic: @Sendable (_ raw: [Int16], _ clean: [Int16]) -> Void
 
+    public var microphoneID = ""  // a particular microphone; empty follows the Mac's default
+
     public init(onMic: @escaping @Sendable (_ raw: [Int16], _ clean: [Int16]) -> Void) {
         self.onMic = onMic
     }
@@ -64,6 +66,10 @@ public final class VoiceIO: @unchecked Sendable {
         speaker.attach(source)
         speaker.connect(source, to: speaker.mainMixerNode, format: wire)
 
+        // Unplugged since it was chosen: the default still works.
+        if !microphoneID.isEmpty, let device = Self.device(microphoneID) {
+            try? microphone.inputNode.auAudioUnit.setDeviceID(device)
+        }
         let format = microphone.inputNode.outputFormat(forBus: 0)
         let mono = AVAudioFormat(commonFormat: .pcmFormatFloat32, sampleRate: format.sampleRate, channels: 1, interleaved: false)!
         guard format.sampleRate > 0, let resample = AVAudioConverter(from: mono, to: wire) else {
@@ -97,6 +103,17 @@ public final class VoiceIO: @unchecked Sendable {
 
         try speaker.start()
         try microphone.start()
+    }
+
+    private static func device(_ uid: String) -> AudioDeviceID? {
+        var address = AudioObjectPropertyAddress(mSelector: kAudioHardwarePropertyTranslateUIDToDevice,
+                                                 mScope: kAudioObjectPropertyScopeGlobal, mElement: kAudioObjectPropertyElementMain)
+        var name = uid as CFString, device = AudioDeviceID(0), size = UInt32(MemoryLayout<AudioDeviceID>.size)
+        let found = withUnsafeMutablePointer(to: &name) {
+            AudioObjectGetPropertyData(AudioObjectID(kAudioObjectSystemObject), &address,
+                                       UInt32(MemoryLayout<CFString>.size), $0, &size, &device)
+        }
+        return found == noErr && device != 0 ? device : nil
     }
 
     public func stop() {

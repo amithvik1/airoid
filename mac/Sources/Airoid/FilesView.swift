@@ -43,6 +43,10 @@ struct FilesView: View {
                     .foregroundStyle(transfer.state == .failed ? Color.danger : Color.muted)
             }
             Spacer()
+            if !transfer.incoming, transfer.state == .failed, let url = transfer.url {
+                CircleButton(symbol: "arrow.clockwise", label: "Send again") { model.send([url]) }
+                    .disabled(!model.state.connected)
+            }
             if transfer.incoming, transfer.state == .finished, let url = transfer.url {
                 CircleButton(symbol: "folder.fill", label: "Show in Finder") {
                     NSWorkspace.shared.activateFileViewerSelecting([url])

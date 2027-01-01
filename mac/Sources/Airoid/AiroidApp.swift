@@ -26,12 +26,25 @@ final class Model {
         didSet { UserDefaults.standard.set(clips.filter(\.pinned).map(\.text), forKey: "pinnedClips") }
     }
     private var seenCopy = NSPasteboard.general.changeCount
+    var feeds: Set<Feed> = []  // what is coming from the phone's camera and microphone
+    private let ring = Ring()
+    private var hotKey: HotKey?
     var paused: Bool { pausedUntil.map { $0 > Date() } ?? false }
     var muted = false { didSet { audio?.setMuted(muted) } }
 
     init() {
         Look.shared.apply()
         watchClipboard()
+        mirroring.ended = { [weak self] in
+            guard let self else { return }
+            feeds = Set(Feed.allCases.filter { self.mirroring.running($0.rawValue) })
+        }
+        hotKey = HotKey { [weak self] in self?.listClips() }
+        // The add-ons that live outside the window follow their switches, from launch on.
+        NotificationCenter.default.addObserver(forName: UserDefaults.didChangeNotification, object: nil, queue: .main) { [weak self] _ in
+            MainActor.assumeIsolated { self?.followAddons() }
+        }
+        Task { followAddons() }
         AVCaptureDevice.requestAccess(for: .audio) { _ in }  // ask now, not during a call
         UNUserNotificationCenter.current().delegate = banners
         Banners.register()
@@ -86,6 +99,27 @@ final class Model {
         server?.mirrorScreen(true)
     }
     func mirrorAdvanced() { mirroring.open(model: state.phoneName, title: state.title) }
+    private func followAddons() {
+        hotKey?.enable(UserDefaults.standard.bool(forKey: Addon.clipboardHistory.key))
+        ring.show(UserDefaults.standard.bool(forKey: Addon.ring.key), self)
+    }
+
+    /// The history as a menu under the pointer.
+    private func listClips() {
+        let menu = NSMenu()
+        for clip in (clips.filter(\.pinned) + clips.filter { !$0.pinned }).prefix(20) {
+            let line = clip.text.split(whereSeparator: \.isNewline).joined(separator: " ")
+            menu.addItem(ActionItem(String(line.prefix(60))) { [weak self] in self?.copy(clip.text) })
+        }
+        if clips.isEmpty { menu.addItem(NSMenuItem(title: "Nothing copied yet", action: nil, keyEquivalent: "")) }
+        menu.popUp(positioning: nil, at: NSEvent.mouseLocation, in: nil)
+    }
+
+    func toggle(_ feed: Feed) {
+        if feeds.contains(feed) { mirroring.stop(feed.rawValue) } else {
+            mirroring.open(model: state.phoneName, title: feed.title, app: feed.rawValue, extra: feed.arguments)
+        }
+    }
     func open(_ app: Server.PhoneApp) { mirroring.open(model: state.phoneName, title: app.name, app: app.id) }
     func loadApps() { server?.requestApps() }
 
@@ -161,8 +195,8 @@ final class Model {
     }
 
     func loadPhotos(offset: Int = 0) { server?.requestPhotos(offset: offset) }
-    func save(_ photo: Server.Photo) {
-        server?.fetchPhoto(photo.id)
+    func save(_ photos: [Server.Photo]) {
+        for photo in photos { server?.fetchPhoto(photo.id) }
         section = .files  // where its progress shows
     }
     func openFolder(_ path: String) { server?.requestFolder(path) }
@@ -226,6 +260,7 @@ final class Model {
             audioProblem = nil
             muted = false
         } else if audio == nil {
+            for feed in [Feed.microphone, .sound] { mirroring.stop(feed.rawValue) }
             let server = server
             let audio = CallAudio(model: state.phoneName, onLive: { server?.mutePhone($0) }) { [weak self] problem in
                 Task { @MainActor in self?.audioProblem = problem }
@@ -296,6 +331,15 @@ struct AiroidApp: App {
                 Button("Send Clipboard to Phone") { model.copyToPhone() }
             }
             PauseMenu(model: model)
+            if !model.notes.isEmpty {
+                Menu("Notifications") {
+                    ForEach(model.notes.prefix(8)) { note in
+                        Button(String("\(note.title.isEmpty ? note.app : note.title): \(note.text)".prefix(60))) {
+                            model.copy(note.text)
+                        }
+                    }
+                }
+            }
             if !model.state.connected { Button("Search for Phone") { model.search() } }
             Button("Quit") { NSApplication.shared.terminate(nil) }
         }

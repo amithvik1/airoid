@@ -163,7 +163,8 @@ final class CallAudio: @unchecked Sendable {  // all state lives on `queue`
         try process.run()
         self.process = process
         input = speaker
-        raiseMicVolume()
+        voice.microphoneID = UserDefaults.standard.string(forKey: "microphone") ?? ""
+        if voice.microphoneID.isEmpty { raiseMicVolume() }
         try voice.start()
         self.voice = voice
     }

@@ -8,8 +8,12 @@ final class Mirror {
     private var processes: [String: Process] = [:]  // by package; "" is the phone's own screen
     private var starting: Set<String> = []
 
-    /// The phone's screen, or `app` on a new screen of its own.
-    func open(model: String, title: String, app: String = "") {
+    func running(_ key: String) -> Bool { processes[key]?.isRunning ?? false }
+    func stop(_ key: String) { processes.removeValue(forKey: key)?.terminate() }
+    var ended: () -> Void = {}
+
+    /// The phone's screen, `app` on a new screen of its own, or whatever `extra` asks scrcpy for.
+    func open(model: String, title: String, app: String = "", extra: [String]? = nil) {
         if let process = processes[app], process.isRunning {
             NSRunningApplication(processIdentifier: process.processIdentifier)?.activate()
             return
@@ -26,24 +30,25 @@ final class Mirror {
             guard let serial = adbSerial(in: listing, model: model) else {
                 return fail("Connect the phone with USB or wireless debugging.")
             }
-            run(scrcpy, adb: adb, serial: serial, title: title, app: app)
+            run(scrcpy, adb: adb, serial: serial, title: title, app: app, extra: extra)
         }
     }
 
-    private func run(_ scrcpy: String, adb: String, serial: String, title: String, app: String) {
-        let log = URL.applicationSupportDirectory.appending(path: "Airoid/mirror\(app.isEmpty ? "" : "-app").log")
+    private func run(_ scrcpy: String, adb: String, serial: String, title: String, app: String, extra: [String]?) {
+        let log = URL.applicationSupportDirectory.appending(path: "Airoid/mirror\(app.isEmpty ? "" : "-extra").log")
         FileManager.default.createFile(atPath: log.path, contents: nil)
         let output = try? FileHandle(forWritingTo: log)
         let process = Process()
         process.executableURL = URL(fileURLWithPath: scrcpy)
-        // No audio: scrcpy would take the phone's sound, and call sound is not its job.
-        process.arguments = ["--serial", serial, "--no-audio", "--window-title", title]
-            + (app.isEmpty ? [] : ["--new-display", "--start-app=\(app)"])
+        // No audio unless asked: scrcpy would take the phone's sound, and call sound is not its job.
+        process.arguments = ["--serial", serial, "--window-title", title]
+            + (extra ?? ["--no-audio"] + (app.isEmpty ? [] : ["--new-display", "--start-app=\(app)"]))
         // A second, different adb would restart the adb server and cut a call's sound.
         process.environment = ProcessInfo.processInfo.environment.merging(["ADB": adb]) { $1 }
         process.standardOutput = output
         process.standardError = output
         process.terminationHandler = { [weak self] process in
+            Task { @MainActor in self?.ended() }
             guard process.terminationReason == .exit, process.terminationStatus != 0 else { return }
             let text = (try? String(contentsOf: log, encoding: .utf8)) ?? ""
             let error = text.split(separator: "\n").last { $0.hasPrefix("ERROR:") }
@@ -52,6 +57,7 @@ final class Mirror {
         do {
             try process.run()
             processes[app] = process
+            ended()  // also when something starts
         } catch {
             fail(error.localizedDescription)
         }

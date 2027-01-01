@@ -4,10 +4,20 @@ import SwiftUI
 
 struct PhotosView: View {
     let model: Model
+    @State private var chosen: Set<String>?  // nil: a click saves at once
 
     var body: some View {
         let browse = model.state.browse
         Page("Photos") {
+            if let chosen, !chosen.isEmpty {
+                Button("Save \(chosen.count)") {
+                    model.save(browse.photos.filter { chosen.contains($0.id) })
+                    self.chosen = nil
+                }
+                .buttonStyle(PillStyle(go: true))
+            }
+            Button(chosen == nil ? "Select" : "Cancel") { chosen = chosen == nil ? [] : nil }
+                .buttonStyle(PillStyle()).disabled(browse.photos.isEmpty)
             Button("Refresh") { model.loadPhotos() }.buttonStyle(PillStyle()).disabled(!model.state.connected)
         } content: {
             if browse.photos.isEmpty {
@@ -15,12 +25,15 @@ struct PhotosView: View {
                      : browse.photosAllowed == false ? "On your phone, open Airoid\u{2019}s menu and turn on Photos."
                      : browse.photosAllowed == nil ? "Asking your phone\u{2026}" : "No pictures.")
             } else {
-                Text("Click a picture to save it to Downloads.").font(.system(size: 11)).foregroundStyle(Color.muted)
+                Text(chosen == nil ? "Click a picture to save it to Downloads." : "Click the pictures to save.").font(.system(size: 11)).foregroundStyle(Color.muted)
                     .padding(.horizontal, 24)
                 ScrollView {
                     LazyVGrid(columns: [GridItem(.adaptive(minimum: 110), spacing: 4)], spacing: 4) {
                         ForEach(browse.photos) { photo in
-                            Button { model.save(photo) } label: {
+                            Button {
+                                if chosen == nil { model.save([photo]) }
+                                else if chosen?.remove(photo.id) == nil { chosen?.insert(photo.id) }
+                            } label: {
                                 Color.raised.aspectRatio(1, contentMode: .fit)
                                     .overlay {
                                         if let thumb = photo.thumb, let image = NSImage(data: thumb) {
@@ -28,6 +41,11 @@ struct PhotosView: View {
                                         }
                                     }
                                     .clipShape(RoundedRectangle(cornerRadius: 6))
+                                    .overlay {
+                                        if chosen?.contains(photo.id) == true {
+                                            RoundedRectangle(cornerRadius: 6).strokeBorder(Color.accent, lineWidth: 3)
+                                        }
+                                    }
                                     .contentShape(Rectangle())
                             }
                             .buttonStyle(PressStyle()).help("Save \(photo.name)").accessibilityLabel("Save \(photo.name)")

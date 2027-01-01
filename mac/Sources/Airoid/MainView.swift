@@ -1,11 +1,12 @@
 // The window: a narrow rail and one quiet pane.
+import AVFoundation
 import AiroidCore
 import CoreImage.CIFilterBuiltins
 import SwiftUI
 import UniformTypeIdentifiers
 
 enum Section: String, CaseIterable {
-    case home = "Home", keypad = "Keypad", recents = "Recents", contacts = "Contacts", messages = "Messages", files = "Files", apps = "Apps", photos = "Photos", phoneFiles = "Phone files", clipboard = "Clipboard", settings = "Settings"
+    case home = "Home", keypad = "Keypad", recents = "Recents", contacts = "Contacts", messages = "Messages", files = "Files", apps = "Apps", photos = "Photos", phoneFiles = "Phone files", clipboard = "Clipboard", camera = "Camera", settings = "Settings"
 
     var symbol: String {
         switch self {
@@ -19,6 +20,7 @@ enum Section: String, CaseIterable {
         case .photos: "photo"
         case .phoneFiles: "folder"
         case .clipboard: "list.clipboard"
+        case .camera: "video"
         case .settings: "gearshape"
         }
     }
@@ -33,6 +35,9 @@ struct MainView: View {
     @AppStorage(Addon.phoneFiles.key) private var phoneFiles = false
     @AppStorage(Addon.clipboardHistory.key) private var history = false
 
+    @AppStorage(Addon.camera.key) private var camera = false
+    @AppStorage(Addon.earbuds.key) private var earbuds = false
+
     /// Everything but Settings, which has its own place, and add-ons that are off.
     private var pages: [Section] {
         Section.allCases.filter {
@@ -41,6 +46,7 @@ struct MainView: View {
             case .photos: photos
             case .phoneFiles: phoneFiles
             case .clipboard: history
+            case .camera: camera
             default: true
             }
         }
@@ -93,6 +99,7 @@ struct MainView: View {
             }
             .disabled(!model.state.connected)
             .opacity(model.state.connected ? 1 : 0.4)
+            if earbuds { EarbudsMenu() }
             if let note = model.clipboardNote {
                 Text(note).font(.system(size: 11)).foregroundStyle(Color.muted).padding(.horizontal, 8)
             }
@@ -170,6 +177,7 @@ struct MainView: View {
             case .photos: PhotosView(model: model)
             case .phoneFiles: PhoneFilesView(model: model)
             case .clipboard: ClipboardView(model: model)
+            case .camera: CameraView(model: model)
             case .settings: SettingsView(model: model)
             }
         }
@@ -244,6 +252,7 @@ struct SettingsView: View {
                         preview?.play()
                     }
                 }
+                row("Microphone for calls") { MicrophonePicker() }
                 row("Your own sound") { Button("Choose file") { chooseRingtone() } }
                 row("Recent calls on this Mac") {
                     Button("Clear") { model.clearRecents() }.disabled(model.state.recents.isEmpty)
@@ -324,6 +333,19 @@ struct SettingsView: View {
         let panel = NSOpenPanel()
         panel.allowedContentTypes = [.audio]
         if panel.runModal() == .OK, let url = panel.url { ringtone = url.path }
+    }
+}
+
+private struct MicrophonePicker: View {
+    @AppStorage("microphone") private var chosen = ""  // its unique id; empty follows the Mac
+
+    var body: some View {
+        let devices = AVCaptureDevice.DiscoverySession(deviceTypes: [.microphone], mediaType: .audio, position: .unspecified).devices
+        Picker("Microphone for calls", selection: $chosen) {
+            Text("The Mac\u{2019}s default").tag("")
+            ForEach(devices, id: \.uniqueID) { Text($0.localizedName).tag($0.uniqueID) }
+        }
+        .labelsHidden().fixedSize()
     }
 }
 
